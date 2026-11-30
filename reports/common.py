@@ -1,5 +1,5 @@
 """Talks to the local service (read-only Xero reader) and holds shared helpers."""
-import os, json, urllib.request, urllib.parse, datetime as dt
+import os, json, time, urllib.request, urllib.parse, urllib.error, datetime as dt
 
 BASE = f"http://127.0.0.1:{os.environ.get('PORT', '8080')}"
 KEY = os.environ.get('INTERNAL_KEY', '')
@@ -10,7 +10,6 @@ CONFIG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 def xero(company, path, **params):
     q = urllib.parse.urlencode({'company': company, 'path': path, **params})
     req = urllib.request.Request(f'{BASE}/internal/xero?{q}', headers={'x-internal-key': KEY})
-    import time, urllib.error
     for attempt in range(1, 5):
         try:
             with urllib.request.urlopen(req, timeout=300) as r:
