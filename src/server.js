@@ -6,13 +6,13 @@
  * The accounting API is only ever read through xeroGetAllPages (GET only).
  */
 import { createServer } from 'node:http';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, basename } from 'node:path';
-import { loadConfig } from './config.js';
-import { xeroGetAllPages } from './xero.js';
+import { loadConfig, SCOPES, XERO } from './config.js';
+import { xeroGetAllPages, listConnections } from './xero.js';
 import { withCompany, COMPANIES } from './company.js';
-import { hasTokens, readTokens } from './tokens.js';
+import { hasTokens, readTokens, writeTokens } from './tokens.js';
 import { seedTokens } from './seed.js';
 import { shapeInvoice, shapeQuote, shapeBankTransaction, shapePayment } from './shape.js';
 import { selfTest } from './selftest.js';
@@ -30,8 +30,13 @@ const SHAPE = { '/Invoices': shapeInvoice, '/Quotes': shapeQuote, '/BankTransact
 
 const seedReport = seedTokens();
 console.log('token seed:', JSON.stringify(seedReport));
+if (Object.values(seedReport).some((v) => String(v).startsWith('seeded'))) console.log('WARNING: tokens were seeded from XERO_SEED on this start. If this appears after every deploy, the volume is not mounted at TOKEN_DIR, and the old seed tokens will be dead. Mount a volume at /data and set TOKEN_DIR=/data.');
+if (!process.env.TOKEN_DIR) console.log('WARNING: TOKEN_DIR is not set, so tokens are not on a persistent volume.');
 const config = loadConfig();
 
+const AUTH_STATES = new Map();
+const authRedirect = () => (process.env.PUBLIC_BASE_URL || '').trim().replace(/\/$/, '').replace(/^(?!https?:)/, 'https://') + '/auth/callback';
+const html = (res, code, msg) => res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<p style="font:16px sans-serif;padding:24px">${msg.replace(/[<>&]/g, '')}</p>`);
 const send = (res, code, body) => res.writeHead(code, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
 
 createServer(async (req, res) => {
@@ -56,6 +61,37 @@ createServer(async (req, res) => {
       const path = join(process.env.TOKEN_DIR || '/tmp', 'state', 'out', name);
       if (!ok || !name.endsWith('.pdf') || !existsSync(path)) return send(res, 404, { error: 'not found' });
       return res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${name}"` }).end(readFileSync(path));
+    }
+    // One-off sign-in for this hosted service (replaces copying tokens from a computer). Start: /auth/start?company=bcs&key=<INTERNAL_KEY>
+    if (url.pathname === '/auth/start') {
+      const company = url.searchParams.get('company');
+      if (!INTERNAL_KEY || url.searchParams.get('key') !== INTERNAL_KEY || !COMPANIES.includes(company)) return send(res, 401, { error: 'unauthorised' });
+      const base = (process.env.PUBLIC_BASE_URL || '').trim().replace(/\/$/, '');
+      if (!base) return send(res, 500, { error: 'PUBLIC_BASE_URL is not set' });
+      const state = randomBytes(16).toString('hex');
+      AUTH_STATES.set(state, { company, at: Date.now() });
+      const q = new URLSearchParams({ response_type: 'code', client_id: config.clientId, redirect_uri: authRedirect(), scope: SCOPES.join(' '), state });
+      return res.writeHead(302, { Location: `${XERO.AUTHORIZE_URL}?${q}` }).end();
+    }
+    if (url.pathname === '/auth/callback') {
+      const st = AUTH_STATES.get(url.searchParams.get('state') || '');
+      AUTH_STATES.delete(url.searchParams.get('state') || '');
+      if (!st || Date.now() - st.at > 15 * 60 * 1000) return html(res, 400, 'Sign-in link expired or not recognised. Start again.');
+      const code = url.searchParams.get('code');
+      if (!code) return html(res, 400, 'Xero did not return a code: ' + (url.searchParams.get('error') || 'unknown'));
+      const basic = Buffer.from(`${config.clientId}:${config.clientSecret}`).toString('base64');
+      const r = await fetch(XERO.TOKEN_URL, { method: 'POST', headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: authRedirect() }) });
+      if (!r.ok) return html(res, 502, 'Xero refused the sign-in (HTTP ' + r.status + ').');
+      const tok = await r.json();
+      const conns = await listConnections(tok.access_token);
+      const want = st.company === 'bcs' ? /catering/i : /point of sale/i;
+      const t = conns.find((c) => want.test(c.tenantName || '')) || null;
+      if (!t) return html(res, 400, 'Signed in, but no organisation matching ' + st.company.toUpperCase() + ' was selected. Tick only the right organisation and start again.');
+      withCompany(st.company, () => writeTokens({ access_token: tok.access_token, refresh_token: tok.refresh_token, expires_at: Date.now() + tok.expires_in * 1000,
+        scope: tok.scope, tenantId: t.tenantId, tenantName: t.tenantName, connected_at: new Date().toISOString() }));
+      console.log('auth: connected', st.company, t.tenantName);
+      return html(res, 200, 'Connected: ' + t.tenantName + '. You can close this tab.');
     }
     if (url.pathname === '/internal/xero') {
       if (!INTERNAL_KEY || req.headers['x-internal-key'] !== INTERNAL_KEY) return send(res, 401, { error: 'unauthorised' });
