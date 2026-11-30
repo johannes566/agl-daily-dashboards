@@ -19,8 +19,36 @@ function run(testOnly) {
   child.on('close', (c) => console.log(`[report] finished with code ${c}`));
 }
 
+function runFixes() {
+  const child = spawn('python3', ['reports/run_fixes.py'], { env: process.env });
+  child.stdout.on('data', (d) => process.stdout.write(`[fixes] ${d}`));
+  child.stderr.on('data', (d) => process.stdout.write(`[fixes!] ${d}`));
+  child.on('close', (c) => console.log(`[fixes] finished with code ${c}`));
+}
+
+function startFixesSchedule() {
+  if (process.env.FIXES_RUN_ON_START === 'true') {
+    console.log('FIXES_RUN_ON_START: one fixes run now (to the owner only unless FIXES_TEST_ONLY=false)');
+    setTimeout(runFixes, 20000);
+  }
+  if (process.env.FIXES_SCHEDULE !== 'true') { console.log('fixes schedule: OFF (set FIXES_SCHEDULE=true to switch on)'); return; }
+  const LASTF = join(STATE_DIR, 'last_fixes_run.json');
+  console.log('fixes schedule: ON, weekdays 07:30 South Africa time');
+  setInterval(() => {
+    const n = sast();
+    if (['Sat', 'Sun'].includes(n.weekday) || n.minutes < 7 * 60 + 30 || n.minutes > 8 * 60 + 30) return;
+    let last = {};
+    try { if (existsSync(LASTF)) last = JSON.parse(readFileSync(LASTF, 'utf8')); } catch {}
+    if (last.date === n.date) return;
+    writeFileSync(LASTF, JSON.stringify({ date: n.date, started: new Date().toISOString() }));
+    console.log(`fixes schedule: starting run for ${n.date}`);
+    runFixes();
+  }, 30000);
+}
+
 export function startScheduler() {
   mkdirSync(STATE_DIR, { recursive: true });
+  startFixesSchedule();
   if (process.env.RUN_ON_START === 'true') {
     console.log('RUN_ON_START: one test run to the first recipient only');
     setTimeout(() => run(true), 15000);

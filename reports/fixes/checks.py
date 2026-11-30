@@ -1,0 +1,124 @@
+"""Fixed rules for the daily fixes report. Read-only. Every item is something the named person can correct herself.
+Returns items plus a list of sources that could not be read, so a page never claims NOTHING TO FIX for something it could not check."""
+import re, datetime as dt
+
+COMPANIES = [('bcs', 'BCS'), ('bpos', 'BPOS')]
+R2 = lambda v: 'R{:,.2f}'.format(v)
+
+
+def d_of(x):
+    """Date from 'YYYY-MM-DD', '/Date(ms+0000)/' or ISO datetime."""
+    if not x:
+        return None
+    m = re.search(r'/Date\((-?\d+)', str(x))
+    if m:
+        return dt.datetime.utcfromtimestamp(int(m.group(1)) / 1000).date()
+    return dt.date.fromisoformat(str(x)[:10])
+
+
+def dfilter(field, since):
+    return f'{field}>=DateTime({since.year},{since.month},{since.day})'
+
+
+def pull(xero, co, path, errors, label, **params):
+    try:
+        return xero(co, path, **params)
+    except Exception as e:  # a failed read becomes a visible NOT CHECKED line, never silence
+        errors.append((co.upper(), label, str(e)[:160]))
+        return None
+
+
+def run_checks(xero, today):
+    mstart = today.replace(day=1)
+    since = (mstart - dt.timedelta(days=1)).replace(day=1)  # previous month start, for the stale-feed test
+    errors, items, latest = [], [], {}
+    for co, nm in COMPANIES:
+        pays = pull(xero, co, '/Payments', errors, 'payments', where=dfilter('Date', since))
+        btx = pull(xero, co, '/BankTransactions', errors, 'bank transactions', where=dfilter('Date', since))
+        trf = pull(xero, co, '/BankTransfers', errors, 'bank transfers', where=dfilter('Date', since))
+        bills = pull(xero, co, '/Invoices', errors, 'bills', where=f'Type=="ACCPAY"&&{dfilter("Date", mstart)}')
+        cns = pull(xero, co, '/CreditNotes', errors, 'credit notes', where=dfilter('Date', mstart))
+        ovp = pull(xero, co, '/Overpayments', errors, 'overpayments', where=dfilter('Date', mstart))
+        prp = pull(xero, co, '/Prepayments', errors, 'prepayments', where=dfilter('Date', mstart))
+        seen = []
+
+        # ---- bank reconciliation page ----
+        for p in pays or []:
+            d = d_of(p['date']); seen.append(d)
+            if p['status'] in ('DELETED', 'VOIDED') or p['isReconciled'] is not False or d < mstart:
+                continue
+            who = ((p.get('invoice') or {}).get('contact') or {}).get('name') or 'unknown contact'
+            inv = (p.get('invoice') or {}).get('invoiceNumber') or ''
+            acct = (p.get('account') or {}).get('name') or 'unknown account'
+            word = 'receipt from' if p['direction'] == 'IN' else 'payment to'
+            items.append(dict(id=f'{co}|pay|{p["paymentId"]}', page='bank', co=nm, group=f'{nm}, {acct}', amount=p['amount'], date=d,
+                what=f'{R2(p["amount"])} {word} {who}, {d:%-d %b}' + (f', ref {p["reference"] or inv}' if (p['reference'] or inv) else '') + ', is not matched to a statement line.',
+                do='1. Bank accounts, ' + acct + ', Reconcile.<br/>2. Match the line to the existing entry. Do not create a new one.<br/>3. If the statement has no such line, tell the CFO.',
+                ev='Bank or card statement line.', done='Entry shows reconciled.'))
+        for t in btx or []:
+            d = d_of(t['date']); seen.append(d)
+            if t['status'] in ('DELETED', 'VOIDED') or t['isReconciled'] is not False or d < mstart:
+                continue
+            acct = (t.get('bankAccount') or {}).get('name') or 'unknown account'
+            who = (t.get('contact') or {}).get('name') or 'no contact'
+            items.append(dict(id=f'{co}|btx|{t["bankTransactionId"]}', page='bank', co=nm, group=f'{nm}, {acct}', amount=t['totalIncludingTax'], date=d,
+                what=f'{R2(t["totalIncludingTax"])} bank entry ({who}), {d:%-d %b}, is not matched to a statement line.',
+                do='1. Reconcile ' + acct + '.<br/>2. Match the line to the existing entry. Do not create a new one.<br/>3. If the statement has no such line, tell the CFO.',
+                ev='Statement line.', done='Entry shows reconciled.'))
+        for t in trf or []:
+            d = d_of(t.get('Date') or t.get('DateString')); seen.append(d)
+            if t.get('Status') in ('DELETED', 'VOIDED') or d < mstart:
+                continue
+            for side, flag in (('From', 'FromIsReconciled'), ('To', 'ToIsReconciled')):
+                if t.get(flag) is False:
+                    acct = (t.get(side + 'BankAccount') or {}).get('Name') or 'unknown account'
+                    other = (t.get(('To' if side == 'From' else 'From') + 'BankAccount') or {}).get('Name') or 'other account'
+                    items.append(dict(id=f'{co}|trf|{t["BankTransferID"]}|{side}', page='bank', co=nm, group=f'{nm}, {acct}', amount=float(t['Amount']), date=d,
+                        what=f'{R2(float(t["Amount"]))} transfer {"to" if side == "From" else "from"} {other}, {d:%-d %b}, ref "{t.get("Reference") or ""}", is not matched.',
+                        do='1. Reconcile ' + acct + '.<br/>2. Match the transfer to its line on the statement. Do not create a new transfer.<br/>3. If the statement has no such line, tell the CFO.',
+                        ev='Statement line.', done='Transfer shows reconciled on this side.'))
+        seen = [x for x in seen if x]
+        latest[nm] = max(seen) if seen else None
+        if latest[nm] is None or (today - latest[nm]).days > 5:
+            last = f'{latest[nm]:%-d %b}' if latest[nm] else 'the last 2 months'
+            items.append(dict(id=f'{co}|stale', page='bank', co=nm, group=nm, amount=0, date=latest[nm] or since,
+                what=f'No bank entries since {last}. The bank feed may have stopped, so {nm} cannot be confirmed clear.',
+                do='1. Bank accounts, check the feed status and reconnect it, or import the statement for the missing days.<br/>2. Reconcile everything that arrives.',
+                ev='Bank statement for the gap.', done='Entries exist up to yesterday and are reconciled.'))
+
+        # ---- creditors and allocations page (Berenice) ----
+        unpaid = {}
+        for b in bills or []:
+            if b['status'] != 'AUTHORISED' or not b['amountDue']:
+                continue
+            d = d_of(b['date']); due = d_of(b['dueDate'])
+            who = (b.get('contact') or {}).get('name') or 'unknown supplier'
+            if due == d and d < today and b['amountPaid'] == 0:
+                unpaid.setdefault(who, []).append(b)
+            elif b['amountPaid'] > 0 and 0 < b['amountDue'] <= max(500, 0.02 * b['total']):
+                items.append(dict(id=f'{co}|resid|{b["invoiceId"]}', page='cred', co=nm, group=nm, amount=b['amountDue'], date=d,
+                    what=f'<b>{nm}, {who}.</b> Bill {b["invoiceNumber"]} still shows {R2(b["amountDue"])} owing after {R2(b["amountPaid"])} was paid.',
+                    do='1. Open the bill and its payments.<br/>2. From the supplier statement, list the bills each payment settles.<br/>3. Apply each payment to the right bills. Write the reason on the payment.',
+                    ev='Supplier statement.', done='Every bill for this supplier agrees to the statement.'))
+        for who, bl in unpaid.items():
+            tot = sum(b['amountDue'] for b in bl); ds = sorted(d_of(b['date']) for b in bl)
+            items.append(dict(id=f'{co}|unpaid|{who}', page='cred', co=nm, group=nm, amount=tot, date=ds[0],
+                what=f'<b>{nm}, {who}.</b> {len(bl)} bill{"s" if len(bl) > 1 else ""} ({R2(tot)}) dated {(f"{ds[0]:%-d %b}" if ds[0]==ds[-1] else f"{ds[0]:%-d} to {ds[-1]:%-d %b}")} {"are" if len(bl)>1 else "is"} unpaid but {"were" if len(bl)>1 else "was"} due the day {"they were" if len(bl)>1 else "it was"} raised.',
+                do='1. Get the supplier statement, card statement or till slips.<br/>2. Match each line to its bill and record the payment.<br/>3. Anything charged twice: ask the supplier for a credit.',
+                ev='Statement; slips.', done='Each bill paid once against one statement line.'))
+        for kind, rows, lab in (('cn', cns, 'credit note'), ('ovp', ovp, 'overpayment'), ('prp', prp, 'prepayment')):
+            for c in rows or []:
+                if c.get('Status') in ('DELETED', 'VOIDED', 'DRAFT') or not c.get('RemainingCredit'):
+                    continue
+                t = c.get('Type', '')
+                sup = t.startswith('ACCPAY') or t.startswith('SPEND')
+                d = d_of(c.get('DateString') or c.get('Date'))
+                who = (c.get('Contact') or {}).get('Name') or 'unknown contact'
+                num = c.get('CreditNoteNumber') or ''
+                items.append(dict(id=f'{co}|{kind}|{c.get("CreditNoteID") or c.get("OverpaymentID") or c.get("PrepaymentID")}', page='cred' if sup else 'debt', co=nm, group=nm,
+                    amount=c['RemainingCredit'], date=d,
+                    what=f'<b>{nm}, {who}.</b> {lab.capitalize()} {num} of {R2(c["RemainingCredit"])} ({d:%-d %b}) is not applied to an {"bill" if sup else "invoice"}.',
+                    do=f'1. Open the {lab}.<br/>2. Allocate it to the {"bill" if sup else "invoice"} it belongs to, from the {"supplier" if sup else "customer"} statement.<br/>3. If it belongs to nothing, tell the CFO.',
+                    ev='Statement; source document.', done='Remaining credit shows R0.00.'))
+
+    return items, errors, latest

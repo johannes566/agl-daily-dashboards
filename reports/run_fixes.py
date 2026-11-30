@@ -1,0 +1,74 @@
+"""Daily fixes report: read Xero, apply fixed rules, build per-person PDFs, WhatsApp them.
+Environment: FIXES_TEST_ONLY=true (default) sends everything to the owner only. FIXES_LIZ and FIXES_BERENICE hold their WhatsApp numbers (only used when FIXES_TEST_ONLY=false).
+HOLD notices always go to the owner only."""
+import os, sys, json, datetime as dt
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, 'fixes'))
+from common import CONFIG, today, xero, is_trading_day
+import bird, checks, render
+
+STATE = os.path.join(os.environ.get('TOKEN_DIR', '/tmp/state'), 'state'); os.makedirs(STATE, exist_ok=True)
+OUT_DIR = os.path.join(STATE, 'out'); os.makedirs(OUT_DIR, exist_ok=True)
+D = today()
+TEST = os.environ.get('FIXES_TEST_ONLY', 'true').lower() == 'true'
+OWNER = CONFIG['recipients'][0]
+NAME = 'AGL Daily Fixes'
+
+
+def hold(reason):
+    print('HOLD:', reason)
+    bird.send_template(OWNER, 'agl_daily_report', {'report_name': NAME, 'report_date': D.strftime('%d %b %Y'),
+        'headline': 'NOT SENT. ' + reason, 'report_link': 'No report today'}, f'hold-fixes-{D.isoformat()}')
+    sys.exit(1)
+
+
+def bdays(a, b):
+    n, d = 0, a
+    while d <= b:
+        n += is_trading_day(d); d += dt.timedelta(days=1)
+    return max(n, 1)
+
+
+if not is_trading_day(D):
+    print('not a trading day, nothing to send'); sys.exit(0)
+items, errors, latest = checks.run_checks(xero, D)
+core_bad = [e for e in errors if e[1] in ('payments', 'bills') ]
+if len(core_bad) >= 4 or (errors and len(errors) >= 8):
+    hold('Xero could not be read (' + errors[0][2][:90] + ')')
+print('items:', len(items), 'unreadable:', errors)
+
+sp = os.path.join(STATE, 'fixes_seen.json')
+seen = json.load(open(sp)) if os.path.exists(sp) else {}
+if seen.get('month') != D.strftime('%Y-%m'):
+    seen = {'month': D.strftime('%Y-%m'), 'ids': {}, 'pages': {}}
+day = {i['id']: bdays(dt.date.fromisoformat(seen['ids'].get(i['id'], D.isoformat())), D) for i in items}
+cleared = {}
+now_ids = {i['id']: i['page'] for i in items}
+for k, pg in seen.get('pages', {}).items():
+    if k not in now_ids:
+        cleared[pg] = cleared.get(pg, 0) + 1
+
+stamp = D.isoformat()
+files = {}
+for who, kinds in (('Liz', ['debt']), ('Berenice', ['cred', 'bank']), ('Johannes', ['debt', 'cred', 'bank'])):
+    path = os.path.join(OUT_DIR, f'AGL_Daily_Fixes_{who}_{stamp}.pdf')
+    render.build(path, kinds, items, errors, day, D, cleared, TEST)
+    files[who] = path
+old = sum(1 for v in day.values() if v >= 2)
+print('built', files, 'open:', len(items), 'open 2+ days:', old)
+
+to = {'Johannes': OWNER, 'Liz': os.environ.get('FIXES_LIZ', '').strip(), 'Berenice': os.environ.get('FIXES_BERENICE', '').strip()}
+sent = 0
+for who, path in files.items():
+    dest = OWNER if TEST else to[who]
+    if not dest:
+        print('no number set for', who, ', skipped'); continue
+    url = bird.public_link(path) or bird.upload_pdf(path)
+    nm = f'{NAME} ({who}{", TEST" if TEST else ""})' + (f', {old} open 2+ days' if who == 'Johannes' and old else '')
+    code, js = bird.send_template(dest, 'agl_report_pdf', {'header_url': url, 'header_filename': os.path.basename(path), 'report_name': nm, 'report_date': D.strftime('%d %b %Y')}, f'fixes-{stamp}-{who}-{dest}')
+    print('sent', who, 'HTTP', code); sent += code < 300
+if sent:
+    json.dump({'month': seen['month'], 'ids': {**seen['ids'], **{k: seen['ids'].get(k, D.isoformat()) for k in now_ids}}, 'pages': now_ids}, open(sp, 'w'))
+    # forget items that are no longer open so a re-opened item starts at day 1
+    st = json.load(open(sp)); st['ids'] = {k: v for k, v in st['ids'].items() if k in now_ids}; json.dump(st, open(sp, 'w'))
+print('done, delivered:', sent)

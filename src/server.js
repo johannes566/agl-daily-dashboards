@@ -14,7 +14,7 @@ import { xeroGetAllPages } from './xero.js';
 import { withCompany, COMPANIES } from './company.js';
 import { hasTokens, readTokens } from './tokens.js';
 import { seedTokens } from './seed.js';
-import { shapeInvoice, shapeQuote, shapeBankTransaction } from './shape.js';
+import { shapeInvoice, shapeQuote, shapeBankTransaction, shapePayment } from './shape.js';
 import { selfTest } from './selftest.js';
 import { startScheduler } from './scheduler.js';
 
@@ -23,9 +23,10 @@ const INTERNAL_KEY = process.env.INTERNAL_KEY || '';
 const ALLOWED = { // path -> collection key in Xero's reply
   '/Invoices': 'Invoices', '/Quotes': 'Quotes', '/Payments': 'Payments',
   '/BankTransactions': 'BankTransactions', '/Contacts': 'Contacts',
+  '/BankTransfers': 'BankTransfers', '/CreditNotes': 'CreditNotes', '/Overpayments': 'Overpayments', '/Prepayments': 'Prepayments',
 };
 
-const SHAPE = { '/Invoices': shapeInvoice, '/Quotes': shapeQuote, '/BankTransactions': shapeBankTransaction };
+const SHAPE = { '/Invoices': shapeInvoice, '/Quotes': shapeQuote, '/BankTransactions': shapeBankTransaction, '/Payments': shapePayment };
 
 const seedReport = seedTokens();
 console.log('token seed:', JSON.stringify(seedReport));
