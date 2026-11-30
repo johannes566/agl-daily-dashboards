@@ -31,11 +31,21 @@ def bdays(a, b):
 
 if not is_trading_day(D):
     print('not a trading day, nothing to send'); sys.exit(0)
-items, errors, latest = checks.run_checks(xero, D)
+import traceback
+def guarded(fn):
+    try:
+        return fn()
+    except SystemExit:
+        raise
+    except Exception as e:
+        traceback.print_exc()
+        hold('the fixes report crashed: ' + (type(e).__name__ + ' ' + str(e))[:200])
+print('fixes run started', D.isoformat(), 'test' if TEST else 'live', flush=True)
+items, errors, latest = guarded(lambda: checks.run_checks(xero, D))
 core_bad = [e for e in errors if e[1] in ('payments', 'bills') ]
 if len(core_bad) >= 4 or (errors and len(errors) >= 8):
     hold('Xero could not be read (' + errors[0][2][:90] + ')')
-print('items:', len(items), 'unreadable:', errors)
+print('items:', len(items), 'unreadable:', errors, flush=True)
 
 sp = os.path.join(STATE, 'fixes_seen.json')
 seen = json.load(open(sp)) if os.path.exists(sp) else {}
@@ -52,7 +62,7 @@ stamp = D.isoformat()
 files = {}
 for who, kinds in (('Liz', ['debt']), ('Berenice', ['cred', 'bank']), ('Johannes', ['debt', 'cred', 'bank'])):
     path = os.path.join(OUT_DIR, f'AGL_Daily_Fixes_{who}_{stamp}.pdf')
-    render.build(path, kinds, items, errors, day, D, cleared, TEST)
+    guarded(lambda: render.build(path, kinds, items, errors, day, D, cleared, TEST))
     files[who] = path
 old = sum(1 for v in day.values() if v >= 2)
 print('built', files, 'open:', len(items), 'open 2+ days:', old)
