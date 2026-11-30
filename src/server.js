@@ -16,14 +16,14 @@ import { hasTokens, readTokens, writeTokens } from './tokens.js';
 import { seedTokens } from './seed.js';
 import { shapeInvoice, shapeQuote, shapeBankTransaction, shapePayment } from './shape.js';
 import { selfTest } from './selftest.js';
-import { startScheduler, runFixes } from './scheduler.js';
+import { startScheduler, runFixes, run } from './scheduler.js';
 
 const PORT = Number(process.env.PORT || 8080);
 const INTERNAL_KEY = process.env.INTERNAL_KEY || '';
 const ALLOWED = { // path -> collection key in Xero's reply
   '/Invoices': 'Invoices', '/Quotes': 'Quotes', '/Payments': 'Payments',
   '/BankTransactions': 'BankTransactions', '/Contacts': 'Contacts',
-  '/Accounts': 'Accounts', '/BankTransfers': 'BankTransfers', '/CreditNotes': 'CreditNotes', '/Overpayments': 'Overpayments', '/Prepayments': 'Prepayments',
+  '/BankTransfers': 'BankTransfers', '/CreditNotes': 'CreditNotes', '/Overpayments': 'Overpayments', '/Prepayments': 'Prepayments',
 };
 
 const SHAPE = { '/Invoices': shapeInvoice, '/Quotes': shapeQuote, '/BankTransactions': shapeBankTransaction, '/Payments': shapePayment };
@@ -61,6 +61,12 @@ createServer(async (req, res) => {
       const path = join(process.env.TOKEN_DIR || '/tmp', 'state', 'out', name);
       if (!ok || !name.endsWith('.pdf') || !existsSync(path)) return send(res, 404, { error: 'not found' });
       return res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${name}"` }).end(readFileSync(path));
+    }
+    if (url.pathname === '/run/dashboard') {
+      if (!INTERNAL_KEY || url.searchParams.get('key') !== INTERNAL_KEY) return send(res, 401, { error: 'unauthorised' });
+      const toAll = url.searchParams.get('all') === 'yes';
+      run(!toAll);
+      return html(res, 200, toAll ? 'BCS dashboard run started, sending to both recipients.' : 'BCS dashboard run started, sending to the owner only.');
     }
     if (url.pathname === '/run/fixes') {
       if (!INTERNAL_KEY || url.searchParams.get('key') !== INTERNAL_KEY) return send(res, 401, { error: 'unauthorised' });

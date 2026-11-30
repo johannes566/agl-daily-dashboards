@@ -48,8 +48,14 @@ def run_checks(xero, today):
         cns = pull(xero, co, '/CreditNotes', errors, 'credit notes', where=dfilter('Date', mstart))
         ovp = pull(xero, co, '/Overpayments', errors, 'overpayments', where=dfilter('Date', mstart))
         prp = pull(xero, co, '/Prepayments', errors, 'prepayments', where=dfilter('Date', mstart))
-        accs = pull(xero, co, '/Accounts', errors, 'account names') or []
-        accname = {a['AccountID']: a.get('Name') for a in accs}
+        accname = {}
+        for t in btx or []:
+            b = t.get('bankAccount') or {}
+            if b.get('accountId') and b.get('name'): accname[b['accountId']] = b['name']
+        for t in trf or []:
+            for side in ('From', 'To'):
+                b = t.get(side + 'BankAccount') or {}
+                if b.get('AccountID') and b.get('Name'): accname[b['AccountID']] = b['Name']
         seen = []
 
         # ---- bank reconciliation page ----
@@ -59,7 +65,7 @@ def run_checks(xero, today):
                 continue
             who = ((p.get('invoice') or {}).get('contact') or {}).get('name') or 'unknown contact'
             inv = (p.get('invoice') or {}).get('invoiceNumber') or ''
-            acct = (p.get('account') or {}).get('name') or accname.get((p.get('account') or {}).get('accountId')) or 'unknown account'
+            acct = (p.get('account') or {}).get('name') or accname.get((p.get('account') or {}).get('accountId')) or 'a bank or card account'
             word = 'receipt from' if p['direction'] == 'IN' else 'payment to'
             items.append(dict(id=f'{co}|pay|{p["paymentId"]}', page='bank', co=nm, group=f'{nm}, {acct}', amount=p['amount'], date=d,
                 what=f'{R2(p["amount"])} {word} {who}, {d:%-d %b}' + (f', ref {p["reference"] or inv}' if (p['reference'] or inv) else '') + ', is not matched to a statement line.',

@@ -10,6 +10,7 @@ import bird, checks, render
 STATE = os.path.join(os.environ.get('TOKEN_DIR', '/tmp/state'), 'state'); os.makedirs(STATE, exist_ok=True)
 OUT_DIR = os.path.join(STATE, 'out'); os.makedirs(OUT_DIR, exist_ok=True)
 D = today()
+RUN = dt.datetime.now().strftime('%H%M%S')
 TEST = os.environ.get('FIXES_TEST_ONLY', 'true').lower() == 'true'
 OWNER = CONFIG['recipients'][0]
 NAME = 'AGL Daily Fixes'
@@ -29,6 +30,11 @@ def bdays(a, b):
     return max(n, 1)
 
 
+LOCK = os.path.join(STATE, 'fixes.lock')
+if os.path.exists(LOCK) and (dt.datetime.now().timestamp() - os.path.getmtime(LOCK)) < 1800:
+    print('another fixes run is already in progress, stopping'); sys.exit(0)
+open(LOCK, 'w').write(RUN)
+import atexit; atexit.register(lambda: os.path.exists(LOCK) and os.remove(LOCK))
 if not is_trading_day(D):
     print('not a trading day, nothing to send'); sys.exit(0)
 import traceback
@@ -75,7 +81,7 @@ for who, path in files.items():
         print('no number set for', who, ', skipped'); continue
     url = bird.public_link(path) or bird.upload_pdf(path)
     nm = f'{NAME} ({who}{", TEST" if TEST else ""})' + (f', {old} open 2+ days' if who == 'Johannes' and old else '')
-    code, js = bird.send_template(dest, 'agl_report_pdf', {'header_url': url, 'header_filename': os.path.basename(path), 'report_name': nm, 'report_date': D.strftime('%d %b %Y')}, f'fixes-{stamp}-{who}-{dest}')
+    code, js = bird.send_template(dest, 'agl_report_pdf', {'header_url': url, 'header_filename': os.path.basename(path), 'report_name': nm, 'report_date': D.strftime('%d %b %Y')}, f'fixes-{stamp}-{RUN}-{who}-{dest}')
     print('sent', who, 'HTTP', code); sent += code < 300
 if sent:
     json.dump({'month': seen['month'], 'ids': {**seen['ids'], **{k: seen['ids'].get(k, D.isoformat()) for k in now_ids}}, 'pages': now_ids}, open(sp, 'w'))

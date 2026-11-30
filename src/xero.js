@@ -240,10 +240,16 @@ export async function xeroGetAllPages(config, path, collectionKey, params = {}, 
   let requests = 0;
   let hitLimit = true;
 
+  const UNPAGED = ['/BankTransfers'];
+  let firstId = null;
   for (let page = 1; page <= maxPages; page++) {
     requests++;
-    const body = await xeroGet(config, path, { ...params, page });
+    const body = await xeroGet(config, path, UNPAGED.includes(path) ? { ...params } : { ...params, page });
     const batch = body?.[collectionKey] ?? [];
+    if (UNPAGED.includes(path)) { items.push(...batch); hitLimit = false; break; }
+    const idOf = (r) => r && (r.PaymentID || r.InvoiceID || r.BankTransactionID || r.ContactID || r.QuoteID || r.CreditNoteID || r.OverpaymentID || r.PrepaymentID);
+    if (page > 1 && batch.length && idOf(batch[0]) && idOf(batch[0]) === firstId) { hitLimit = false; break; } // same page again: this list does not page
+    if (page === 1) firstId = idOf(batch[0]);
 
     if (batch.length === 0) {
       hitLimit = false;

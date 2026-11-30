@@ -12,7 +12,7 @@ function sast() {
   return { date: `${g('year')}-${g('month')}-${g('day')}`, minutes: Number(g('hour')) * 60 + Number(g('minute')), weekday: g('weekday') };
 }
 
-function run(testOnly) {
+export function run(testOnly) {
   const child = spawn('python3', ['reports/run_daily.py'], { env: { ...process.env, TEST_ONLY: testOnly ? 'true' : 'false' } });
   child.stdout.on('data', (d) => process.stdout.write(`[report] ${d}`));
   child.stderr.on('data', (d) => process.stdout.write(`[report!] ${d}`));
