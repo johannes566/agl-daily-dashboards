@@ -67,6 +67,16 @@ createServer(async (req, res) => {
       runFixes(true);
       return html(res, 200, 'Test run started. It sends to the owner only. Check WhatsApp in a few minutes.');
     }
+    if (url.pathname === '/debug/payments') {
+      if (!INTERNAL_KEY || url.searchParams.get('key') !== INTERNAL_KEY) return send(res, 401, { error: 'unauthorised' });
+      const company = url.searchParams.get('company') || 'bcs';
+      const r = await withCompany(company, () => xeroGetAllPages(config, '/Payments', 'Payments', { where: 'Date>=DateTime(2026,11,1)' }));
+      const sh = r.items.map(shapePayment);
+      const cnt = (f) => sh.filter(f).length;
+      return send(res, 200, { company, total: sh.length, reconciled_true: cnt((p) => p.isReconciled === true), reconciled_false: cnt((p) => p.isReconciled === false), reconciled_null: cnt((p) => p.isReconciled === null),
+        statuses: [...new Set(sh.map((p) => p.status))], raw_keys: r.items[0] ? Object.keys(r.items[0]) : [],
+        samples: sh.filter((p) => [19000, 1899.25].includes(p.amount)).map((p) => ({ date: p.date, amount: p.amount, status: p.status, isReconciled: p.isReconciled, account: p.account?.name })) });
+    }
     if (url.pathname === '/auth/info') {
       const id = config.clientId;
       return send(res, 200, { redirect_uri_sent_to_xero: authRedirect(), public_base_url_raw: process.env.PUBLIC_BASE_URL || null, client_id_hint: id.slice(0, 4) + '...' + id.slice(-4), client_id_length: id.length });

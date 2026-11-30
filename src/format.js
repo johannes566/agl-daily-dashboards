@@ -27,6 +27,7 @@ export function maskUuid(value, enabled) {
  */
 export function xeroDate(value) {
   if (!value) return '';
+  if (/^\d{4}-\d{2}-\d{2}(T00:00:00)?$/.test(String(value))) return String(value).slice(0, 10); // a plain date stays that date
   const m = /\/Date\((-?\d+)/.exec(String(value));
   const d = m ? new Date(Number(m[1])) : new Date(value);
   return Number.isNaN(d.getTime()) ? String(value) : d.toISOString().slice(0, 10);

@@ -67,6 +67,8 @@ def run_checks(xero, today):
             d = d_of(t['date']); seen.append(d)
             if t['status'] in ('DELETED', 'VOIDED') or t['isReconciled'] is not False or d < mstart:
                 continue
+            if trf is not None and str(t.get('type', '')).endswith('-TRANSFER'):
+                continue  # listed once, from the bank transfers read
             acct = (t.get('bankAccount') or {}).get('name') or 'unknown account'
             who = (t.get('contact') or {}).get('name') or 'no contact'
             items.append(dict(id=f'{co}|btx|{t["bankTransactionId"]}', page='bank', co=nm, group=f'{nm}, {acct}', amount=t['totalIncludingTax'], date=d,
