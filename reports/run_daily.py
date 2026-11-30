@@ -24,7 +24,14 @@ def hold(reason):
     sys.exit(1)
 
 env = dict(os.environ, OUT_DIR=OUT_DIR, REPORT_DATE=D.isoformat())
-p = subprocess.run([sys.executable, os.path.join(HERE, 'bcs', 'bcs_mk2.py')], env=env, capture_output=True, text=True)
+import time
+for attempt in range(1, 4):
+    p = subprocess.run([sys.executable, os.path.join(HERE, 'bcs', 'bcs_mk2.py')], env=env, capture_output=True, text=True)
+    if p.returncode == 0:
+        break
+    print(f'build attempt {attempt} failed:', p.stdout[-600:], p.stderr[-900:])
+    if attempt < 3:
+        time.sleep(180)
 if p.returncode != 0:
     print(p.stdout[-1500:], p.stderr[-1500:])
     hold('the report builder crashed (' + (p.stderr.strip().splitlines() or ['unknown'])[-1][:120] + ')')

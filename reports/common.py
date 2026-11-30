@@ -10,9 +10,18 @@ CONFIG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 def xero(company, path, **params):
     q = urllib.parse.urlencode({'company': company, 'path': path, **params})
     req = urllib.request.Request(f'{BASE}/internal/xero?{q}', headers={'x-internal-key': KEY})
-    with urllib.request.urlopen(req, timeout=300) as r:
-        body = json.load(r)
-    return body['items']
+    import time, urllib.error
+    for attempt in range(1, 5):
+        try:
+            with urllib.request.urlopen(req, timeout=300) as r:
+                body = json.load(r)
+            return body['items']
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode('utf8', 'replace')[:300]
+            print(f'xero read {path} failed, HTTP {e.code}: {detail} (attempt {attempt})')
+            if e.code < 500 or attempt == 4:
+                raise RuntimeError(f'Xero read {path} failed: HTTP {e.code} {detail}')
+            time.sleep(30 * attempt)
 
 
 def today():

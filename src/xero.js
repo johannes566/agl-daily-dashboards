@@ -120,6 +120,36 @@ async function getValidTokens(config) {
  * @param {object} [params]    query string parameters
  * @returns {Promise<object>}  parsed JSON response
  */
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** GET with patience: waits out Xero's 429 rate limit and retries transient 5xx and network errors. Read-only, so a retry is always safe. */
+async function getWithRetry(url, init, path) {
+  let last;
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      const res = await fetch(url, init);
+      if (res.status === 429) {
+        const wait = Math.min(Number(res.headers.get('Retry-After') || 30), 65);
+        console.log(`xero ${path}: rate limited, waiting ${wait}s (attempt ${attempt})`);
+        last = res;
+        if (attempt < 4) { await sleep(wait * 1000); continue; }
+        return res;
+      }
+      if (res.status >= 500 && attempt < 4) {
+        console.log(`xero ${path}: HTTP ${res.status}, retrying (attempt ${attempt})`);
+        await sleep(attempt * 5000);
+        continue;
+      }
+      return res;
+    } catch (e) {
+      console.log(`xero ${path}: network error ${e.message}, retrying (attempt ${attempt})`);
+      if (attempt === 4) throw e;
+      await sleep(attempt * 5000);
+    }
+  }
+  return last;
+}
+
 export async function xeroGet(config, path, params = {}) {
   const tokens = await getValidTokens(config);
 
@@ -142,7 +172,7 @@ export async function xeroGet(config, path, params = {}) {
     );
   }
 
-  const res = await fetch(url, {
+  const res = await getWithRetry(url, {
     // --- Structural guarantee #2: the method is a literal, not a parameter.
     method: 'GET',
     headers: {
@@ -150,7 +180,7 @@ export async function xeroGet(config, path, params = {}) {
       'Xero-Tenant-Id': tokens.tenantId,
       Accept: 'application/json',
     },
-  });
+  }, path);
 
   if (res.status === 429) {
     const retryAfter = Number(res.headers.get('Retry-After') || 60);
