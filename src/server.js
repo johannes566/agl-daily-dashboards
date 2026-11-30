@@ -62,6 +62,10 @@ createServer(async (req, res) => {
       if (!ok || !name.endsWith('.pdf') || !existsSync(path)) return send(res, 404, { error: 'not found' });
       return res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${name}"` }).end(readFileSync(path));
     }
+    if (url.pathname === '/auth/info') {
+      const id = config.clientId;
+      return send(res, 200, { redirect_uri_sent_to_xero: authRedirect(), public_base_url_raw: process.env.PUBLIC_BASE_URL || null, client_id_hint: id.slice(0, 4) + '...' + id.slice(-4), client_id_length: id.length });
+    }
     // One-off sign-in for this hosted service (replaces copying tokens from a computer). Start: /auth/start?company=bcs&key=<INTERNAL_KEY>
     if (url.pathname === '/auth/start') {
       const company = url.searchParams.get('company');
