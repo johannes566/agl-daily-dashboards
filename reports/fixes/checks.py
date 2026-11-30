@@ -20,10 +20,18 @@ def dfilter(field, since):
     return f'{field}>=DateTime({since.year},{since.month},{since.day})'
 
 
+DEAD = set()
+
+
 def pull(xero, co, path, errors, label, **params):
+    if co in DEAD:
+        errors.append((co.upper(), label, 'Xero sign-in for this company is not working'))
+        return None
     try:
         return xero(co, path, **params)
-    except Exception as e:  # a failed read becomes a visible NOT CHECKED line, never silence
+    except Exception as e:
+        if 'invalid_grant' in str(e) or 'refresh Xero authorisation' in str(e):
+            DEAD.add(co)  # a failed read becomes a visible NOT CHECKED line, never silence
         errors.append((co.upper(), label, str(e)[:160]))
         return None
 

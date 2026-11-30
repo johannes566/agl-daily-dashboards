@@ -18,7 +18,7 @@ def xero(company, path, **params):
         except urllib.error.HTTPError as e:
             detail = e.read().decode('utf8', 'replace')[:300]
             print(f'xero read {path} failed, HTTP {e.code}: {detail} (attempt {attempt})')
-            if e.code < 500 or attempt == 4:
+            if e.code < 500 or attempt == 4 or 'invalid_grant' in detail or 'refresh Xero authorisation' in detail:
                 raise RuntimeError(f'Xero read {path} failed: HTTP {e.code} {detail}')
             time.sleep(30 * attempt)
 

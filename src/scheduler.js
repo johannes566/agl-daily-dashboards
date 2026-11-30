@@ -19,8 +19,9 @@ function run(testOnly) {
   child.on('close', (c) => console.log(`[report] finished with code ${c}`));
 }
 
-function runFixes() {
-  const child = spawn('python3', ['reports/run_fixes.py'], { env: process.env });
+export function runFixes(testOnly) {
+  const env = testOnly ? { ...process.env, FIXES_TEST_ONLY: 'true' } : process.env;
+  const child = spawn('python3', ['reports/run_fixes.py'], { env });
   child.stdout.on('data', (d) => process.stdout.write(`[fixes] ${d}`));
   child.stderr.on('data', (d) => process.stdout.write(`[fixes!] ${d}`));
   child.on('close', (c) => console.log(`[fixes] finished with code ${c}`));
@@ -29,7 +30,7 @@ function runFixes() {
 function startFixesSchedule() {
   if (process.env.FIXES_RUN_ON_START === 'true') {
     console.log('FIXES_RUN_ON_START: one fixes run now (to the owner only unless FIXES_TEST_ONLY=false)');
-    setTimeout(runFixes, 20000);
+    setTimeout(() => runFixes(false), 20000);
   }
   if (process.env.FIXES_SCHEDULE !== 'true') { console.log('fixes schedule: OFF (set FIXES_SCHEDULE=true to switch on)'); return; }
   const LASTF = join(STATE_DIR, 'last_fixes_run.json');
@@ -42,7 +43,7 @@ function startFixesSchedule() {
     if (last.date === n.date) return;
     writeFileSync(LASTF, JSON.stringify({ date: n.date, started: new Date().toISOString() }));
     console.log(`fixes schedule: starting run for ${n.date}`);
-    runFixes();
+    runFixes(false);
   }, 30000);
 }
 
