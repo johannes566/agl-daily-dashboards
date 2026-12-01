@@ -62,7 +62,7 @@ name = 'Butlers Catering Daily Finance Dashboard'
 headline = f"Sales basket {R(s['basket'])} ex VAT at {s['gp_pct']}% GP. {R(s['gap'])} short of the {R(s['target'])} target, {s['trading_days_left']} trading days left."
 ok = 0
 for to in RECIP:
-    key = f'bcs-{D.isoformat()}-{to}'
+    key = f'bcs-{D.isoformat()}-{time.strftime("%H%M%S")}-{to}'
     code, js = bird.send_template(to, 'agl_report_pdf', {'header_url': url, 'header_filename': fname, 'report_name': name, 'report_date': D.strftime('%d %b %Y')}, key + '-pdf')
     if code >= 300:
         print('PDF template not usable yet (HTTP %s), sending link version' % code)

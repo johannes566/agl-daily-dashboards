@@ -15,8 +15,10 @@ def _lines(inv):
 
 _w = f'Type=="ACCREC"&&Date>=DateTime({MSTART.year},{MSTART.month},{MSTART.day})'
 _inv = [i for i in xero(CO, '/Invoices', where=_w) if i['status'] not in ('VOIDED', 'DELETED', 'DRAFT')]
+from common import trading_calendar as _tc
+_EARLY = _tc(TODAY)[0] < 3   # fewer than 3 trading days finished this month: an empty month is normal, not a fault
 if not _inv:
-    ISSUES.append('No sales invoices came back from Xero for this month.')
+    (NOTES if _EARLY else ISSUES).append('No sales invoices yet this month.' if _EARLY else 'No sales invoices came back from Xero for this month.')
 INV = [(i['invoiceNumber'], i['date'], _lines(i)) for i in sorted(_inv, key=lambda i: (i['date'], i['invoiceNumber']))]
 _META = {i['invoiceNumber']: (i['contact']['contactId'] if i['contact'] else None, (i.get('reference') or '').strip().lower()) for i in _inv}
 il_all = [(('LECTURE' if (l[1].strip().startswith('LPFNQF6') or l[1].strip().startswith('ASSESSMENT:')) else l[0]),) + tuple(l[1:])
@@ -87,7 +89,7 @@ for t in xero(CO, '/BankTransactions', where=_bw):
         rows.append((t['date'], (t.get('contact') or {}).get('name') or '', str(l.get('accountCode')),
                      l['lineAmount'] - ((l.get('taxAmount') or 0) if inc else 0), l.get('description') or ''))
 if not rows:
-    ISSUES.append('No bank spend postings came back from Xero for this month, so fixed costs cannot be evidenced.')
+    (NOTES if _EARLY else ISSUES).append('No bank spend postings yet this month.' if _EARLY else 'No bank spend postings came back from Xero for this month, so fixed costs cannot be evidenced.')
 
 def refresh_prices(K):
     """Update known item costs from the latest supplier bills (ex VAT). Unit sanity band 60% to 160% of the baseline."""
