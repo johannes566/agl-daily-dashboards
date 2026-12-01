@@ -25,7 +25,7 @@ fhbc=s(lambda r:low(r,'netcash'))
 afri=s(lambda r:low(r,'afriforum'))
 m24=s(lambda r:low(r,'media 24'))
 nas=s(lambda r:low(r,'nashua'));sec=s(lambda r:low(r,'secur'));acc=s(lambda r:low(r,'accountab'));nea=s(lambda r:low(r,'neasa'))
-FUEL=CONFIG['fuel_nov_2026_manual']   # Absa fleet-card POs: not readable from the cloud, last verified manual figure
+FUEL=CONFIG.get('fuel_manual',{}).get(TODAY.strftime('%Y-%m'),0.0)   # Absa fleet-card POs: not readable from the cloud, last verified manual figure
 BUD=[('Salaries, wages and PAYE',sal,168896.45),('Marwel Intercompany',29576.96,29576.96),('Rental',23000,23000),('BPOS salary recovery',0,20000),('Trinesoft Technologies',15000,15000),('Fuel',FUEL,21000),('Discovery Life',disc,7183.31),('Nashua',nas,4279.10),('Insurance',ins,3788.84),('Overdraft interest',intr,2822.57),('Bank charges',bank,2211.91),('FHBC BEE',fhbc,1035.00),('BGEFS',561.74,561.74),('Afriforum',afri,521.74),('Media 24',m24,489.18),('Securetrac',sec,470.00),('Accountability',acc,359.13),('NEASA',nea,310.43)]
 FXB=sum(b for _,_,b in BUD); FXS=sum(x for _,x,_ in BUD); print('fixed',round(FXS,2),round(FXB,2),[(n,round(x,2)) for n,x,_ in BUD])
 # ---- sales ----
@@ -101,7 +101,7 @@ _known=('40654688','40654689','40654727','38778349','38778350','38778344')
 _names=('disclife','netcash','afriforum','media 24','nashua','secur','accountab','neasa','ambledown')
 _un=[r for r in rows if r[2] not in _known and not any(k in r[1].lower() for k in _names)]
 note=('From Xero bank postings 1 to %d %s. Marwel Intercompany, Rental and Trinesoft Technologies are taken at budget as paid in full, per management. '
- 'Fuel is the last verified figure of %s (fleet-card purchase orders cannot be read from the cloud yet). '
+ 'Fuel is %s, the last verified manual figure for the month, and is zero until one is supplied (fleet-card purchase orders cannot be read from the cloud yet). '
  'Not allocated to a line yet: %s across %d postings. Payroll at month end and the remaining lines have not yet posted.')%(TODAY.day,MS,R(FUEL),R(sum(r[3] for r in _un)),len(_un))
 S.append(card([lab('FIXED COSTS AGAINST THE BREAK-EVEN BUDGET'),Spacer(1,2),ft,tt_,]));S.append(Spacer(1,3*mm))
 plan=tgt*.35-FXB; app=dv(FXB,tt)*td; gpb=bsk-(ri[1]+rq[1]+hi[1]+hq[1])
