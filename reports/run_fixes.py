@@ -74,14 +74,20 @@ print('built', files, 'open:', len(items), 'open 2+ days:', old)
 
 to = {'Johannes': OWNER, 'Liz': os.environ.get('FIXES_LIZ', '').strip(), 'Berenice': os.environ.get('FIXES_BERENICE', '').strip()}
 sent = 0
+# the full three-page report (Johannes's copy) also goes to every other configured recipient, live mode only
+COPIES = [n for n in CONFIG['recipients'][1:] if n]
 for who, path in files.items():
-    dest = OWNER if TEST else to[who]
-    if not dest:
-        print('no number set for', who, ', skipped'); continue
-    url = bird.public_link(path) or bird.upload_pdf(path)
-    nm = f'{NAME} ({who}{", TEST" if TEST else ""})' + (f', {old} open 2+ days' if who == 'Johannes' and old else '')
-    code, js = bird.send_template(dest, 'agl_report_pdf', {'header_url': url, 'header_filename': os.path.basename(path), 'report_name': nm, 'report_date': D.strftime('%d %b %Y')}, f'fixes-{stamp}-{RUN}-{who}-{dest}')
-    print('sent', who, 'HTTP', code); sent += code < 300
+    dests = [OWNER] if TEST else [to[who]]
+    if who == 'Johannes' and not TEST:
+        dests += [c for c in COPIES if c not in dests]
+    url = None
+    for dest in dests:
+        if not dest:
+            print('no number set for', who, ', skipped'); continue
+        url = url or bird.public_link(path) or bird.upload_pdf(path)
+        nm = f'{NAME} ({who}{", TEST" if TEST else ""})' + (f', {old} open 2+ days' if who == 'Johannes' and old else '')
+        code, js = bird.send_template(dest, 'agl_report_pdf', {'header_url': url, 'header_filename': os.path.basename(path), 'report_name': nm, 'report_date': D.strftime('%d %b %Y')}, f'fixes-{stamp}-{RUN}-{who}-{dest}')
+        print('sent', who, 'to', dest[-4:], 'HTTP', code); sent += code < 300
 if sent:
     json.dump({'ids': {**seen['ids'], **{k: seen['ids'].get(k, D.isoformat()) for k in now_ids}}, 'pages': now_ids}, open(sp, 'w'))
     # forget items that are no longer open so a re-opened item starts at day 1
