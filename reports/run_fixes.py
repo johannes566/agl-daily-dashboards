@@ -55,8 +55,7 @@ print('items:', len(items), 'unreadable:', errors, flush=True)
 
 sp = os.path.join(STATE, 'fixes_seen.json')
 seen = json.load(open(sp)) if os.path.exists(sp) else {}
-if seen.get('month') != D.strftime('%Y-%m'):
-    seen = {'month': D.strftime('%Y-%m'), 'ids': {}, 'pages': {}}
+seen.setdefault('ids', {}); seen.setdefault('pages', {})  # carried across months so the day counter keeps running
 day = {i['id']: bdays(dt.date.fromisoformat(seen['ids'].get(i['id'], D.isoformat())), D) for i in items}
 cleared = {}
 now_ids = {i['id']: i['page'] for i in items}
@@ -84,7 +83,7 @@ for who, path in files.items():
     code, js = bird.send_template(dest, 'agl_report_pdf', {'header_url': url, 'header_filename': os.path.basename(path), 'report_name': nm, 'report_date': D.strftime('%d %b %Y')}, f'fixes-{stamp}-{RUN}-{who}-{dest}')
     print('sent', who, 'HTTP', code); sent += code < 300
 if sent:
-    json.dump({'month': seen['month'], 'ids': {**seen['ids'], **{k: seen['ids'].get(k, D.isoformat()) for k in now_ids}}, 'pages': now_ids}, open(sp, 'w'))
+    json.dump({'ids': {**seen['ids'], **{k: seen['ids'].get(k, D.isoformat()) for k in now_ids}}, 'pages': now_ids}, open(sp, 'w'))
     # forget items that are no longer open so a re-opened item starts at day 1
     st = json.load(open(sp)); st['ids'] = {k: v for k, v in st['ids'].items() if k in now_ids}; json.dump(st, open(sp, 'w'))
 print('done, delivered:', sent)

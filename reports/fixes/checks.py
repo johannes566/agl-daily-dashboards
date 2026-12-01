@@ -37,8 +37,9 @@ def pull(xero, co, path, errors, label, **params):
 
 
 def run_checks(xero, today):
-    mstart = today.replace(day=1)
-    since = (mstart - dt.timedelta(days=1)).replace(day=1)  # previous month start, for the stale-feed test
+    from common import CONFIG
+    mstart = dt.date.fromisoformat(CONFIG.get('fixes_since', '2026-11-01'))  # items stay on the page until Xero shows them done, even after the month ends
+    since = min(mstart, (today.replace(day=1) - dt.timedelta(days=1)).replace(day=1))  # also covers the stale-feed test
     errors, items, latest = [], [], {}
     for co, nm in COMPANIES:
         pays = pull(xero, co, '/Payments', errors, 'payments', where=dfilter('Date', since))

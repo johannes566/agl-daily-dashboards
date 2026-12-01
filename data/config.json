@@ -26,5 +26,6 @@
   "fuel_nov_2026_manual": 5800.0,
   "fuel_manual": {
     "2026-11": 5800.0
-  }
+  },
+  "fixes_since": "2026-11-01"
 }
