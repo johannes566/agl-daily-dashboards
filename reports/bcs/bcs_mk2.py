@@ -13,6 +13,7 @@ TODAY=D.TODAY;MON=TODAY.strftime('%B %Y');MS=TODAY.strftime('%b')
 OUTDIR=os.environ.get('OUT_DIR','/tmp/out');os.makedirs(OUTDIR,exist_ok=True)
 OUT=os.path.join(OUTDIR,'Butlers_Catering_Daily_Finance_Dashboard_%s.pdf'%TODAY.isoformat())
 rows=D.rows
+dv=lambda a,b: (a/b if b else 0)
 def s(pred): return round(sum(r[3] for r in rows if pred(r)),2)
 low=lambda r,k:k in r[1].lower()
 sal=s(lambda r:r[2] in('40654688','40654689','40654727'))
@@ -39,8 +40,8 @@ _el,tt,rem=trading_calendar(TODAY); td=_el+(1 if is_trading_day(TODAY) else 0); 
 bsk=inv_g+inv_h+q_g+q_h
 print('invoiced gen/ham',round(inv_g,2),round(inv_h,2),'quoted gen/ham',round(q_g,2),round(q_h,2),'basket',round(bsk,2))
 print('cost gen inv',round(ri[1],2),'gen q',round(rq[1],2),'ham inv',round(hi[1],2),'ham q',round(hq[1],2))
-print('GP% basket',round((1-(ri[1]+rq[1]+hi[1]+hq[1])/bsk)*100,1),'today',today)
-print('general priced share inv',round(ri[2]/ri[0]*100,1),'quote',round(rq[2]/rq[0]*100,1),'hamper priced share inv',round(hi[2]/hi[0]*100,1),'quote',round(hq[2]/hq[0]*100,1))
+print('GP% basket',round((1-dv(ri[1]+rq[1]+hi[1]+hq[1],bsk))*100,1),'today',today)
+print('general priced share inv',round(dv(ri[2],ri[0])*100,1),'quote',round(dv(rq[2],rq[0])*100,1),'hamper priced share inv',round(dv(hi[2],hi[0])*100,1),'quote',round(dv(hq[2],hq[0])*100,1))
 def R(v,dec=2): return ('-R{:,.2f}' if v<0 else 'R{:,.2f}').format(abs(v))
 INK='#1A1A1A';MUT='#666666';LINE='#D9D9D9';TEAL='#1B6B5F';RED='#B3261E'
 def P(t,sz=8.6,b=False,c=INK,al=0,f=None):
@@ -59,10 +60,10 @@ def lab(t): return P(t,7.3,True,'#444444')
 doc=SimpleDocTemplate(OUT,pagesize=A4,leftMargin=14*mm,rightMargin=14*mm,topMargin=12*mm,bottomMargin=12*mm,title='Butlers Catering Daily Finance Dashboard')
 S=[P('Butlers Catering Daily Finance Dashboard',15,True),
 P('Butlers Catering, rand excluding VAT, '+MON+' month to date (1 to '+str(TODAY.day)+' '+MS+')',8,False,MUT),
-P('Day 27 of 30 | trading day 20 of 21',8,False,MUT,0,'Courier'),Spacer(1,3*mm)]
+P('Day %d of %d | trading day %d of %d'%(TODAY.day,(TODAY.replace(day=28)+__import__('datetime').timedelta(days=4)).replace(day=1).__sub__(TODAY.replace(day=1)).days,td,tt),8,False,MUT,0,'Courier'),Spacer(1,3*mm)]
 def sr(l,sub,sa,mgn=True,b=False,cost=None):
     cost=sa*C if cost is None else cost;g=sa-cost
-    return [[P(l,8.6,b),N(R(sa),b),N(R(cost),b),N(R(g),b),N('%.1f%%'%(g/sa*100),True)],
+    return [[P(l,8.6,b),N(R(sa),b),N(R(cost),b),N(R(g),b),N('%.1f%%'%(dv(g,sa)*100),True)],
             [P(sub,7,False,MUT),'','','','']]
 data=[['',P('Sales',7.5,True,MUT,2),P('Cost of sale',7.5,True,MUT,2),P('GP Rand',7.5,True,MUT,2),P('GP margin',7.5,True,MUT,2)]]
 def add(l,sub,sa,b=False,cost=None):
@@ -87,12 +88,12 @@ def big(l,v,sub=''):
 lt=Table([[ [lab('Sales'),P(R(today),13,True,INK,0,'Courier-Bold')],[lab('Cost of sale'),P(R(todayc),13,True,INK,0,'Courier-Bold')],[lab('GP Rand'),P(R(today-todayc),13,True,INK,0,'Courier-Bold')],[lab('GP margin'),P(('%.1f%%'%((today-todayc)/today*100)) if today else '-',13,True,INK,0,'Courier-Bold')]]],colWidths=[45*mm]*4)
 S.append(card([lab('SALES LOADED TODAY ('+str(TODAY.day)+' '+MS.upper()+')'),Spacer(1,2),lt,Spacer(1,0)]));S.append(Spacer(1,3*mm))
 gap=max(0,tgt-bsk)
-nd=Table([[ [lab('Sales to be won per trading day'),P(R(gap/rem),15,True,INK,0,'Courier-Bold')],[lab('Shortfall to the R{:,.0f} target'.format(tgt)+''),P(R(gap),15,True,RED if gap else INK,0,'Courier-Bold')],[lab('Trading days left'),P(str(rem),15,True,INK,0,'Courier-Bold')] ]],colWidths=[70*mm,70*mm,38*mm])
+nd=Table([[ [lab('Sales to be won per trading day'),P(R(dv(gap,rem)),15,True,INK,0,'Courier-Bold')],[lab('Shortfall to the R{:,.0f} target'.format(tgt)+''),P(R(gap),15,True,RED if gap else INK,0,'Courier-Bold')],[lab('Trading days left'),P(str(rem),15,True,INK,0,'Courier-Bold')] ]],colWidths=[70*mm,70*mm,38*mm])
 S.append(card([lab('SALES NEEDED UNTIL MONTH END'),Spacer(1,2),nd]));S.append(Spacer(1,3*mm))
 W=[44*mm,50*mm,14*mm,34*mm,34*mm]
 fd=[['','','',P('Spent',7.5,True,MUT,2),P('Budget',7.5,True,MUT,2)]]
 for n,sp,b in BUD:
-    f=sp/b
+    f=dv(sp,b)
     fd.append([P(n,8.4),[Bar(f,w=46*mm)],N('%.0f%%'%(f*100),True,sz=8.2),N(R(sp),sz=8.2),N(R(b),sz=8.2)])
 ft=Table(fd,colWidths=W);ft.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'MIDDLE'),('TOPPADDING',(0,0),(-1,-1),1.8),('BOTTOMPADDING',(0,0),(-1,-1),1.8),('LINEBELOW',(0,0),(-1,0),.5,colors.HexColor(INK))]))
 tt_=Table([[P('Total fixed costs',8.8,True),[Bar(FXS/FXB,w=46*mm)],N('%.0f%%'%(FXS/FXB*100),True,sz=8.4),N(R(FXS),True,sz=8.4),N(R(FXB),True,sz=8.4)]],colWidths=W);tt_.setStyle(TableStyle([('LINEABOVE',(0,0),(-1,0),.5,colors.HexColor(INK)),('VALIGN',(0,0),(-1,-1),'MIDDLE')]))
@@ -103,7 +104,7 @@ note=('From Xero bank postings 1 to %d %s. Marwel Intercompany, Rental and Trine
  'Fuel is the last verified figure of %s (fleet-card purchase orders cannot be read from the cloud yet). '
  'Not allocated to a line yet: %s across %d postings. Payroll at month end and the remaining lines have not yet posted.')%(TODAY.day,MS,R(FUEL),R(sum(r[3] for r in _un)),len(_un))
 S.append(card([lab('FIXED COSTS AGAINST THE BREAK-EVEN BUDGET'),Spacer(1,2),ft,tt_,]));S.append(Spacer(1,3*mm))
-plan=tgt*.35-FXB; app=FXB/tt*td; gpb=bsk-(ri[1]+rq[1]+hi[1]+hq[1])
+plan=tgt*.35-FXB; app=dv(FXB,tt)*td; gpb=bsk-(ri[1]+rq[1]+hi[1]+hq[1])
 nt=Table([[ [lab('Planned net profit, '+TODAY.strftime('%B')+''),P(R(plan),15,True,INK,0,'Courier-Bold')],
  [lab('Actual net profit, month to date'),P(R(gpb-app),15,True,RED if gpb-app<0 else INK,0,'Courier-Bold')] ]],colWidths=[85*mm,92*mm])
 S.append(card([lab('NET PROFIT AGAINST PLAN'),Spacer(1,2),nt]));S.append(Spacer(1,3*mm))
