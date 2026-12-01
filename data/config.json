@@ -29,5 +29,20 @@
   "fixes_since": "2026-11-01",
   "held_recipients": [
     "+27829014979"
-  ]
+  ],
+  "fixed_confirmed": {
+    "2026-11": [
+      "Marwel Intercompany",
+      "Rental",
+      "Trinesoft Technologies",
+      "BGEFS"
+    ]
+  },
+  "gp_band": [
+    33,
+    45
+  ],
+  "cutoff_days": 3,
+  "large_load": 50000,
+  "verified_docs": []
 }

@@ -26,7 +26,10 @@ afri=s(lambda r:low(r,'afriforum'))
 m24=s(lambda r:low(r,'media 24'))
 nas=s(lambda r:low(r,'nashua'));sec=s(lambda r:low(r,'secur'));acc=s(lambda r:low(r,'accountab'));nea=s(lambda r:low(r,'neasa'))
 FUEL=CONFIG.get('fuel_manual',{}).get(TODAY.strftime('%Y-%m'),0.0)   # Absa fleet-card POs: not readable from the cloud, last verified manual figure
-BUD=[('Salaries, wages and PAYE',sal,168896.45),('Marwel Intercompany',29576.96,29576.96),('Rental',23000,23000),('BPOS salary recovery',0,20000),('Trinesoft Technologies',15000,15000),('Fuel',FUEL,21000),('Discovery Life',disc,7183.31),('Nashua',nas,4279.10),('Insurance',ins,3788.84),('Overdraft interest',intr,2822.57),('Bank charges',bank,2211.91),('FHBC BEE',fhbc,1035.00),('BGEFS',561.74,561.74),('Afriforum',afri,521.74),('Media 24',m24,489.18),('Securetrac',sec,470.00),('Accountability',acc,359.13),('NEASA',nea,310.43)]
+_CONF=CONFIG.get('fixed_confirmed',{}).get(TODAY.strftime('%Y-%m'),[])
+def _fx(n,a):
+    return a if n in _CONF else 0   # a fixed cost counts as spent only once Finance has confirmed it against the reconciled bank
+BUD=[('Salaries, wages and PAYE',sal,168896.45),('Marwel Intercompany',_fx('Marwel Intercompany',29576.96),29576.96),('Rental',_fx('Rental',23000),23000),('BPOS salary recovery',0,20000),('Trinesoft Technologies',_fx('Trinesoft Technologies',15000),15000),('Fuel',FUEL,21000),('Discovery Life',disc,7183.31),('Nashua',nas,4279.10),('Insurance',ins,3788.84),('Overdraft interest',intr,2822.57),('Bank charges',bank,2211.91),('FHBC BEE',fhbc,1035.00),('BGEFS',_fx('BGEFS',561.74),561.74),('Afriforum',afri,521.74),('Media 24',m24,489.18),('Securetrac',sec,470.00),('Accountability',acc,359.13),('NEASA',nea,310.43)]
 FXB=sum(b for _,_,b in BUD); FXS=sum(x for _,x,_ in BUD); print('fixed',round(FXS,2),round(FXB,2),[(n,round(x,2)) for n,x,_ in BUD])
 # ---- sales ----
 ig,ih=K.split(D.il_all); qg,qh=K.split(D.ql_all)

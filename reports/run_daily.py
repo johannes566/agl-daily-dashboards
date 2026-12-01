@@ -41,6 +41,9 @@ print('detail:', json.dumps(s.get('detail', {})))
 
 # ---- send gate ----
 problems = list(s['issues'])
+_lo, _hi = CONFIG.get('gp_band', [33, 45])
+if s['basket'] and not (_lo <= s['gp_pct'] <= _hi):
+    problems.append(f"the weighted GP of {s['gp_pct']}% is outside the expected band of {_lo}% to {_hi}%, so the data cannot be trusted yet")
 prev_path = os.path.join(STATE, 'bcs_prev.json')
 if os.path.exists(prev_path):
     pv = json.load(open(prev_path))

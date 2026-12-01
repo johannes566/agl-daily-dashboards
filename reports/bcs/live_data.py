@@ -73,6 +73,28 @@ for q in QS_ALL:
             if idate >= q['date']:
                 ISSUES.append(f"Quote {q['quoteNumber']} may already be invoiced as {num} (same customer and reference). Not on the verified list, so it is still counted. Please confirm.")
 
+
+# ---- data verification gate: anything that fails holds the send until a human confirms it ----
+_OKD = set(CONFIG.get('verified_docs', []))
+_cut = (MSTART + dt.timedelta(days=CONFIG.get('cutoff_days', 3))).isoformat()
+for _num, _d, _ls in INV:
+    if _d < _cut and _num not in _OKD:
+        ISSUES.append(f"Invoice {_num} is dated {_d}, in the first days of the month. Confirm it belongs to this month and not last month (cut-off). Not yet verified.")
+    _tot = sum(l[3] for l in _ls)
+    if _tot > CONFIG.get('large_load', 50000) and _num not in _OKD:
+        ISSUES.append(f"Invoice {_num} is R{_tot:,.0f}, above the review limit. Confirm it before it is counted.")
+_seen = {}
+for _i in _inv:
+    _k = (_i['contact']['contactId'] if _i['contact'] else None, _i['date'], round(sum(l[3] for l in _lines(_i)), 2))
+    _seen.setdefault(_k, []).append(_i['invoiceNumber'])
+for _k, _ns in _seen.items():
+    if len(_ns) > 1 and not all(n in _OKD for n in _ns):
+        ISSUES.append(f"Invoices {', '.join(_ns)} have the same customer, date and amount. Possible duplicate. Confirm.")
+for _q in QS_ALL:
+    _qt = round(sum(float(l.get('lineAmount') or 0) for l in _q['lineItems']), 2)
+    if _q['quoteNumber'] not in _OKD and (_q['date'] < MSTART.isoformat() or _qt > CONFIG.get('large_load', 50000)):
+        ISSUES.append(f"Quote {_q['quoteNumber']} (R{_qt:,.0f}, dated {_q['date']} in the API, one day later on screen) sits at the month boundary or is large. Confirm which month the sale belongs to.")
+
 ql_all = qlines(QS)
 _yday = (TODAY - dt.timedelta(days=1)).isoformat()
 QT = [q for q in QS if q['date'] == _yday]
