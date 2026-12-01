@@ -70,8 +70,9 @@ createServer(async (req, res) => {
     }
     if (url.pathname === '/run/fixes') {
       if (!INTERNAL_KEY || url.searchParams.get('key') !== INTERNAL_KEY) return send(res, 401, { error: 'unauthorised' });
-      runFixes(true);
-      return html(res, 200, 'Test run started. It sends to the owner only. Check WhatsApp in a few minutes.');
+      const live = url.searchParams.get('all') === 'yes';
+      runFixes(!live);
+      return html(res, 200, live ? 'Fixes run started. It follows the FIXES_TEST_ONLY setting: to everyone when that is false.' : 'Test run started. It sends to the owner only. Check WhatsApp in a few minutes.');
     }
     if (url.pathname === '/debug/payments') {
       if (!INTERNAL_KEY || url.searchParams.get('key') !== INTERNAL_KEY) return send(res, 401, { error: 'unauthorised' });
