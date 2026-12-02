@@ -22,6 +22,7 @@ mm = 2.8346456693
 
 
 def tell(msg, key):
+    msg = msg + ' [build ' + os.environ.get('RAILWAY_GIT_COMMIT_SHA', 'local')[:7] + ']'
     code, _ = bird.send_template(OWNER, 'agl_daily_report', {'report_name': NAME, 'report_date': D.strftime('%d %b %Y'), 'headline': msg, 'report_link': 'See your WhatsApp'}, key)
     print('notice to COO HTTP', code)
 
@@ -119,11 +120,11 @@ cred = {}; excl_n = 0; excl_v = 0.0
 for b in bills or []:
     if (b.get('amountDue') or 0) == 0: continue
     nm = (b.get('contact') or {}).get('name') or 'unknown'
-    if nm.lower().startswith('makro') and 'account' not in nm.lower(): continue   # ruling B8: ignore the second Makro contact
-    if not any(k in nm.lower() for k in OK):
+    if not any(k in nm.lower() for k in OK + ['makro']):
         excl_n += 1; excl_v += b['amountDue']; continue
     late = (D - d_of(b['dueDate'])).days
-    if late > MAXD: continue
+    if late > MAXD and not (nm.lower().startswith('makro') and b['amountDue'] < 0): continue   # Makro credits stay in at any age (COO, 2 Dec)
+    late = min(late, MAXD)
     o = cred.setdefault(nm, [0.0] * 5); o[bucket(late)] += b['amountDue']
 cred_tot = sum(sum(v) for v in cred.values())
 
@@ -146,20 +147,20 @@ B = render.base; H2 = render.h2; C = render.cell
 def tab(rows, widths, hdr=True):
     t = Table([[Paragraph(str(c), render.hdr if (hdr and r == 0) else C) for c in row] for r, row in enumerate(rows)], colWidths=[w * mm for w in widths], repeatRows=1)
     t.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, 0), render.NAVY), ('LINEBELOW', (0, 0), (-1, -1), .25, colors.HexColor('#cfd6df')), ('VALIGN', (0, 0), (-1, -1), 'TOP')])); return t
-E = [Paragraph(f'{NAME}, sections 3 to 7', render.h1), Paragraph(f'{D:%A %-d %B %Y}. DRAFT for COO approval. Data status below each section.', render.small), Spacer(1, 6)]
-E += [Paragraph('3. Debtors (ageing by days past Xero due date; Novexa intercompany excluded)', H2)]
+E = [Paragraph(f'{NAME}, sections 3 to 7', render.h1), Paragraph(f'{D:%A %-d %B %Y}', render.small), Spacer(1, 6)]
+E += [Paragraph('3. Debtors', H2)]
 rows = [['Customer'] + BK + ['Total', 'Accepted quotes (this month)']]
 for k, v in sorted(deb.items(), key=lambda kv: -sum(kv[1])):
     rows.append([k] + [R(x) if x else '' for x in v] + [R(sum(v)), R(qts.get(k, 0)) if qts.get(k) else ''])
 rows.append(['Total'] + [R(sum(v[i] for v in deb.values())) for i in range(6)] + [R(deb_tot), R(sum(qts.values()))])
 E += [tab(rows, [38, 18, 16, 16, 16, 16, 16, 20, 22])]
-E += [Paragraph(f'Overdue by the customer\'s own terms (COD / 30 / 45 days from statement): {len(dm or [])} customers, {R(sum(o["amount"] for o in dm or []))}. Largest: ' + '; '.join(f'{o["customer"]} {R(o["amount"])} ({o["late"]}d)' for o in (dm or [])[:5]) + '. Detail is section 2 (Liz). Downward payment trends: NOT YET AVAILABLE, payment-history analysis is not built; stated as a gap, not guessed.', render.small)]
-E += [Paragraph('4. Creditors (approved on-account suppliers only, 0 to 119 days overdue, credit-card paid suppliers excluded)', H2)]
+
+E += [Paragraph('4. Creditors', H2)]
 rows = [['Supplier'] + ['Not yet due', '1-30', '31-60', '61-90', '91-119'] + ['Total']]
 for k, v in sorted(cred.items(), key=lambda kv: -sum(kv[1])):
     rows.append([k] + [R(x) if x else '' for x in v[:4]] + [R(v[4]) if v[4] else ''] + [R(sum(v))])
 rows.append(['Total'] + [R(sum(v[i] for v in cred.values())) for i in range(5)] + [R(cred_tot)])
-E += [tab(rows, [58, 22, 18, 18, 18, 20, 24]), Paragraph(f'Left out: {excl_n} bills ({R(excl_v)}) from suppliers not on the approved on-account list (paid by credit card), bills over 119 days, and the second Makro contact. Supplier payment-trend analysis: NOT YET AVAILABLE.', render.small)]
+E += [tab(rows, [58, 22, 18, 18, 18, 20, 24])]
 E += [Paragraph('5. Actions', H2)]
 act = []
 for o in (dm or []):
@@ -172,11 +173,11 @@ for k, v in deb.items():
     if v[5] > 20000: act.append(('LESS IMPORTANT', f'{k}: {R(v[5])} over 120 days. Rule on collection or write-off.', 'CFO'))
 rows = [['Tier', 'Action', 'Owner']] + [list(a) for a in sorted(act, key=lambda a: {'CRITICAL': 0, 'IMPORTANT': 1}.get(a[0], 2))[:18]] if act else [['Tier', 'Action', 'Owner'], ['', 'None raised.', '']]
 E += [tab(rows, [24, 120, 38])]
-E += [Paragraph('6. Liquidity (debtors and creditors balances only)', H2)]
+E += [Paragraph('6. Liquidity', H2)]
 ratio = (deb_tot / cred_tot) if cred_tot > 0 else None
 E += [tab([['Debtors (ex Novexa)', 'Creditors (approved on-account, 0-119d)', 'Debtors : creditors', 'Net'], [R(deb_tot), R(cred_tot), f'{ratio:.2f}' if ratio else 'n/a', R(deb_tot - cred_tot)]], [45, 60, 40, 37]),
-      Paragraph('Accepted quotes and bank balances are not in this ratio, as ruled.', render.small)]
-E += [Paragraph('7. Cashflow against the 6 Nov plan (V1 draft baseline, not formally approved)', H2)]
+      ]
+E += [Paragraph('7. Cashflow against plan', H2)]
 pays_in = pays_out = None
 try:
     ps = xero('bcs', '/Payments', where=f'Date>=DateTime({D.year},{D.month},1)')
@@ -197,11 +198,11 @@ if pr:
     E += [tab(rows, [64, 36, 40, 40])]
     E += [Spacer(1, 4), tab([['Available cash today', 'Plan', 'Actual (Liz, ABSA)', 'Variance'], [D.isoformat(), R(pa), R(absa[0]) if absa else 'awaiting Liz', R(absa[0] - pa) if absa else 'n/a']], [64, 36, 40, 40])]
     neg = [k for k, r in sorted(plan.items()) if D.isoformat() <= k <= (D + dt.timedelta(days=30)).isoformat() and float(r['closing_balance']) < 0]
-    if low: E += [Paragraph(f'Plan, next 30 days: lowest available {R(low[1])} on {low[0]}. The account balance is below zero (inside the R300,000 overdraft) on {len(neg)} days' + (f', {neg[0]} to {neg[-1]}' if neg else '') + '. Actual receipts are customer payments recorded in Xero, which lag the bank until reconciled.', render.small)]
+    if low: E += [Paragraph(f'Plan, next 30 days: lowest available {R(low[1])} on {low[0]}. The account balance is below zero (inside the R300,000 overdraft) on {len(neg)} days' + (f', {neg[0]} to {neg[-1]}' if neg else '') + '.', render.small)]
     if pays_in is not None and pays_in < p_in: E += [Paragraph(f'Corrective action: receipts are {R(p_in - pays_in)} behind plan. Section 3 shows who is late; Sales/Liz to confirm payment dates and the plan is re-timed on those dates.', render.small)]
 else:
     E += [Paragraph('No plan row for today in the stored V1 baseline (stored window 30 Nov to 31 Dec).', render.small)]
-E += [Spacer(1, 6), Paragraph('Data gaps: ' + ('; '.join(gaps) or 'none') + '.', render.small), Paragraph(render.ADV, render.small)]
+E += [Spacer(1, 6), Paragraph(render.ADV, render.small)]
 p35 = os.path.join(OUT, f'fm_s3to7_{D}.pdf')
 SimpleDocTemplate(p35, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=12 * mm, bottomMargin=12 * mm).build(E)
 
@@ -210,7 +211,7 @@ p2 = os.path.join(OUT, f'fm_s2_{D}.pdf')
 try:
     sp = os.path.join(STATE, 'fixes_seen.json'); seen = json.load(open(sp)) if os.path.exists(sp) else {'ids': {}}
     day = {i['id']: max(1, (D - dt.date.fromisoformat(seen.get('ids', {}).get(i['id'], D.isoformat()))).days + 1) for i in items}
-    render.REPLIES = None
+    render.REPLIES = None; render.QUIET = True
     render.build(p2, ['debt', 'cred', 'bank'], items, errors, day, D, {}, False, dm, {})
 except Exception as e:
     traceback.print_exc(); p2 = None; problems.append('section 2 fixes pages could not be built')

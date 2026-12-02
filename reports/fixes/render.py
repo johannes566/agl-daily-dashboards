@@ -20,6 +20,11 @@ PAGES = {'debt': ('Daily Accounting Fixes and Debtors Management', 'Liz', 'DEBTO
          'bank': ('Daily Fixes: Bank Reconciliations', 'Berenice', 'BANK RECONCILIATIONS', 'BR')}
 
 
+QUIET = False
+def NP(t, s=None):
+    return Spacer(1, 1) if QUIET else Paragraph(t, s)
+
+
 def P(t, s=cell): return Paragraph(t, s)
 
 
@@ -50,11 +55,11 @@ def reply_box(who, open_n):
     cut = (dt.datetime.now() - dt.timedelta(days=3)).strftime('%Y-%m-%d')
     mine = [(w, t) for w, t in REPLIES.get(who, []) if w[:10] >= cut][:6]
     if not mine:
-        return S + [Paragraph(f'<b>No reply received.</b> {open_n} fix(es) are still open in Xero. A reply never closes a fix: it leaves this page only when Xero shows it done.', small)]
+        return S + [NP(f'<b>No reply received.</b> {open_n} fix(es) are still open in Xero. A reply never closes a fix: it leaves this page only when Xero shows it done.', small)]
     rows = [[w + ' ' + ' ' , t.replace('\n', '<br/>')] for w, t in mine]
     t = Table([[P(a), P(b)] for a, b in rows], colWidths=[28 * mm, 154 * mm])
     t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LINEBELOW', (0, 0), (-1, -1), 0.25, colors.HexColor('#cfd6df')), ('BACKGROUND', (0, 0), (-1, -1), LIGHT)]))
-    S += [t, Paragraph(f'{open_n} fix(es) are still open in Xero. A reply never closes a fix: it leaves this page only when Xero shows it done.', small)]
+    S += [t, NP(f'{open_n} fix(es) are still open in Xero. A reply never closes a fix: it leaves this page only when Xero shows it done.', small)]
     if who == 'Liz' and UNREAD:
         S += [Paragraph('<b>Not recorded as a commitment</b> (send as <b>Customer: 10 Dec</b>): ' + '; '.join(t for _, t in UNREAD[:5]), small)]
     return S
@@ -62,7 +67,7 @@ def reply_box(who, open_n):
 
 def dm_section(dm, commit, today):
     S = [Spacer(1, 8), Paragraph('DEBTORS MANAGEMENT: OVERDUE PAYMENTS TO FOLLOW UP', h2),
-         Paragraph('Overdue means late by the customer\'s own terms: COD is due on the invoice date; 30 or 45 days statement is due 30 or 45 days after the end of the invoice month. Liz: reply on WhatsApp with the customer and the date they commit to pay. Those dates drive the cash forecast. Customers 15 or more days late, or with a missed commitment, are marked ESCALATE for the COO.', small), Spacer(1, 3)]
+         NP('Overdue means late by the customer\'s own terms: COD is due on the invoice date; 30 or 45 days statement is due 30 or 45 days after the end of the invoice month. Liz: reply on WhatsApp with the customer and the date they commit to pay. Those dates drive the cash forecast. Customers 15 or more days late, or with a missed commitment, are marked ESCALATE for the COO.', small), Spacer(1, 3)]
     if dm is None:
         return S + [Paragraph('<b>NOT CHECKED</b> Sales invoices could not be read from Xero today.', small)]
     if not dm:
@@ -80,7 +85,7 @@ def dm_section(dm, commit, today):
     rows.append(['<b>Total overdue by terms</b>', '', '', '<b>R{:,.2f}</b>'.format(tot), '', '', '', ''])
     t = Table([[P(c, hdr if i == 0 else cell) for c in r] for i, r in enumerate(rows)], colWidths=[40 * mm, 20 * mm, 14 * mm, 28 * mm, 18 * mm, 14 * mm, 28 * mm, 20 * mm], repeatRows=1)
     t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LINEBELOW', (0, 0), (-1, -1), 0.25, colors.HexColor('#cfd6df')), ('BACKGROUND', (0, 0), (-1, 0), NAVY), ('LEFTPADDING', (0, 0), (-1, -1), 3), ('RIGHTPADDING', (0, 0), (-1, -1), 3), ('TOPPADDING', (0, 0), (-1, -1), 2.4), ('BOTTOMPADDING', (0, 0), (-1, -1), 2.6)]))
-    return S + [t, Spacer(1, 3), Paragraph('Novexa (intercompany) is not included. Credit notes and part-payments not yet allocated are not netted here.', small)]
+    return S + [t, Spacer(1, 3), NP('Novexa (intercompany) is not included. Credit notes and part-payments not yet allocated are not netted here.', small)]
 
 
 def page(kind, items, errors, day, today, cleared, test, dm=None, commit=None):
@@ -106,7 +111,7 @@ def page(kind, items, errors, day, today, cleared, test, dm=None, commit=None):
             n += 1
             rows.append([f'{pre}-{n:02d}', str(day[it['id']]), it['what'], it['do'], it['ev'], it['done']])
         S.append(tbl(rows, bands))
-        S += [Spacer(1, 5), Paragraph('A fix leaves this page by itself once Xero shows it done. "Day" counts the business days it has been open.', small)]
+        S += [Spacer(1, 5), NP('A fix leaves this page by itself once Xero shows it done. "Day" counts the business days it has been open.', small)]
     elif unchecked:
         S.append(Paragraph('<b>NOT CHECKED</b>', ParagraphStyle('nc', parent=base, fontSize=14, leading=18, textColor=RED)))
     else:
