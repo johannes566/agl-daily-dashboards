@@ -2,7 +2,7 @@
 Returns items plus a list of sources that could not be read, so a page never claims NOTHING TO FIX for something it could not check."""
 import re, datetime as dt
 
-COMPANIES = [('bcs', 'BCS'), ('bpos', 'BPOS')]
+COMPANIES = [('bcs', 'BCS')]   # BPOS paused by the COO on 2 Dec 2026; add ('bpos', 'BPOS') back when told
 R2 = lambda v: 'R{:,.2f}'.format(v)
 
 

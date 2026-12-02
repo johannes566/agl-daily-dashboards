@@ -49,7 +49,7 @@ def page(kind, items, errors, day, today, cleared, test):
     if test:
         S.append(Paragraph('<font color="#b3261e"><b>TEST RUN. Not yet sent to ' + who + '.</b></font>', small))
     S += [Paragraph(title, h1),
-          Paragraph(f'For {who} | {today:%A %-d %B %Y} | Open since 1 Nov | BCS and BPOS | sent 07:30', small), Spacer(1, 3),
+          Paragraph(f'For {who} | {today:%A %-d %B %Y} | Open since 1 Nov | BCS | sent 07:30', small), Spacer(1, 3),
           strip(f'Open fixes: {len(mine)}   |   New today: {new}   |   Open 2 days or more: {old}   |   Cleared since yesterday: {cleared.get(kind, 0)}'), Spacer(1, 4)]
     S.append(Paragraph(label, h2))
     if mine:
