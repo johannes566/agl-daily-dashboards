@@ -126,7 +126,24 @@ for b in bills or []:
     if late > MAXD and not (nm.lower().startswith('makro') and b['amountDue'] < 0): continue   # Makro credits stay in at any age (COO, 2 Dec)
     late = min(late, MAXD)
     o = cred.setdefault(nm, [0.0] * 5); o[bucket(late)] += b['amountDue']
+# credit notes, overpayments and prepayments (Xero ageing nets them in; the invoice list alone does not)
+def credits(path, extra=''):
+    try: return xero('bcs', path, where='Status=="AUTHORISED"' + extra) or []
+    except Exception as e: gaps.append(f'{path} unreadable: {str(e)[:50]}'); return []
+for kind, path in (('cn', '/CreditNotes'), ('ovp', '/Overpayments'), ('prp', '/Prepayments')):
+    for c in credits(path):
+        rem = float(c.get('RemainingCredit') or 0)
+        if rem <= 0: continue
+        t = str(c.get('Type', '')); nm = (c.get('Contact') or {}).get('Name') or 'unknown'
+        age = (D - d_of(c.get('DateString') or c.get('Date'))).days
+        if t.startswith('ACCPAY') or t.startswith('SPEND'):
+            if any(k in nm.lower() for k in OK + ['makro']):
+                o = cred.setdefault(nm, [0.0] * 5); o[bucket(min(age, MAXD)) if not nm.lower().startswith('makro') else 4] -= rem
+        elif t.startswith('ACCREC') or t.startswith('RECEIVE'):
+            if checks.terms_of(nm) != 'INTERCO':
+                o = deb.setdefault(checks.group_of(nm), [0.0] * 6); o[bucket(age)] -= rem
 cred_tot = sum(sum(v) for v in cred.values())
+deb_tot = sum(sum(v) for v in deb.values())
 
 # ---- section 7: plan V1 vs Liz's confirmed ABSA balance ----
 plan = {r['date']: r for r in csv.DictReader(open(os.path.join(HERE, '..', 'data', 'plan_v1.csv')))}
