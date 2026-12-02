@@ -146,10 +146,22 @@ def run_checks(xero, today):
 # ---- debtors management (Liz): overdue by the CUSTOMER's terms, not by the date Xero shows ----
 # Terms ruled by the COO on 2 Dec 2026. COD: due on the invoice date. Statement terms: the statement goes out at month end and the
 # customer then has 30 (or 45) days, so due = end of the invoice month + 30 (or 45) days.
-COD = [r'\bapl\b', r'woodbender', r'\bdigi', r'franklin', r"\bcj'?s?\b", r'wheel collision', r'\buwc\b', r'western cape', r'stellenbosch universit',
-       r'heineken', r'distell', r'nederburg', r'plankenbrug']
+UWC_RX = r"\buwc\b|univers\w*\s+of\s+(the\s+)?western\s+cape|universit\w*\s+of\s+western\s+cape"
+SUN_RX = r"univers\w*.{0,15}stellenbos|stellenbos\w*\s*\(?\s*univ"
+HEI_RX = r"heineken|distell|nederburg|plankenbrug"
+# Customers with many accounts are reported once, as a group, because they pay (and are chased) as one customer.
+GROUPS = [(UWC_RX, 'UWC (all accounts)'), (SUN_RX, 'Stellenbosch University (all accounts)'), (HEI_RX, 'Heineken group (all accounts)')]
+COD = [r'\bcod\b', r'\bapl\b', r'woodbender', r'\bdigi', r'franklin', r"\bcj'?s?\b", r'wheel collision', UWC_RX, SUN_RX, HEI_RX]
 D45 = [r'glass partners', r'enviroserv']
 INTERCO = [r'novexa']
+
+
+def group_of(name):
+    n = (name or '').lower()
+    for rx, label in GROUPS:
+        if re.search(rx, n):
+            return label
+    return name or 'unknown customer'
 
 
 def terms_of(name):
@@ -175,8 +187,9 @@ def debtors_mgmt(xero, today, errors):
     for i in rows_in:
         if not i.get('amountDue') or i['amountDue'] <= 0:
             continue
-        who = (i.get('contact') or {}).get('name') or 'unknown customer'
-        t = terms_of(who)
+        raw = (i.get('contact') or {}).get('name') or 'unknown customer'
+        who = group_of(raw)
+        t = terms_of(raw)
         if t == 'INTERCO':
             continue
         d = d_of(i['date']); due = due_by_terms(d, t)
