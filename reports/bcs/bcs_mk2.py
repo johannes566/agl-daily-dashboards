@@ -34,7 +34,7 @@ try:
     import re as _re
     # fuel POs: fleet-card fuel purchases and fuel stations. The card STATEMENT POs (reference starts AGL) are not fuel purchases and are left out.
     _f=[p for p in _po if _re.search(r'fleet|engen|shell|sasol|astron|caltex|total|\bbp\b|fuel',((p.get('Contact') or {}).get('Name') or '').lower())
-        and p.get('Status') in ('AUTHORISED','BILLED') and not _re.match(r'\s*agl',str(p.get('Reference') or ''),_re.I)]
+        and p.get('Status') in ('AUTHORISED','BILLED') and str(p.get('DateString') or '')[:10]>=_ms.isoformat() and str(p.get('DateString') or '')[:10]<=TODAY.isoformat() and not _re.match(r'\s*agl',str(p.get('Reference') or ''),_re.I)]
     FUEL=round(sum(float(p.get('Total') or 0) for p in _f),2); FUEL_SRC='%d fuel purchase orders'%len(_f)
 except Exception as _e:
     print('fuel POs unreadable, using manual figure:',_e)
