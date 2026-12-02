@@ -215,7 +215,7 @@ if pr:
     E += [tab(rows, [64, 36, 40, 40])]
     E += [Spacer(1, 4), tab([['Available cash today', 'Plan', 'Actual (Liz, ABSA)', 'Variance'], [D.isoformat(), R(pa), R(absa[0]) if absa else 'awaiting Liz', R(absa[0] - pa) if absa else 'n/a']], [64, 36, 40, 40])]
     neg = [k for k, r in sorted(plan.items()) if D.isoformat() <= k <= (D + dt.timedelta(days=30)).isoformat() and float(r['closing_balance']) < 0]
-    if low: E += [Paragraph(f'Plan, next 30 days: lowest available {R(low[1])} on {low[0]}. The account balance is below zero (inside the R300,000 overdraft) on {len(neg)} days' + (f', {neg[0]} to {neg[-1]}' if neg else '') + '.', render.small)]
+    pass
     if pays_in is not None and pays_in < p_in: E += [Paragraph(f'Corrective action: receipts are {R(p_in - pays_in)} behind plan. Section 3 shows who is late; Sales/Liz to confirm payment dates and the plan is re-timed on those dates.', render.small)]
 else:
     E += [Paragraph('No plan row for today in the stored V1 baseline (stored window 30 Nov to 31 Dec).', render.small)]
