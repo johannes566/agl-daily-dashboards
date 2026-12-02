@@ -44,10 +44,44 @@
   ],
   "cutoff_days": 3,
   "large_load": 50000,
-  "verified_docs": [],
+  "verified_docs": [
+    "INV-0504",
+    "INV-0505"
+  ],
   "standalone_dashboard": false,
   "staff": {
     "Liz": "+27828863746",
     "Berenice": "+27843422319"
-  }
+  },
+  "quote_floor": {
+    "2026-12": "2026-12-01"
+  },
+  "onaccount_suppliers": [
+    "Alpha Cleaning",
+    "Aquazania",
+    "Banks",
+    "Caprichem",
+    "Fowkes",
+    "H.W Packaging",
+    "HW Packaging",
+    "Ladismith",
+    "Linked Stationery",
+    "Sparkle",
+    "YMS Medical",
+    "Snowsoft",
+    "Zakspeed",
+    "Builders Warehouse",
+    "Peddle",
+    "Pedal Trading",
+    "Pest Invaders",
+    "Red Star",
+    "Malan",
+    "Brights",
+    "On the Run",
+    "Makro Account"
+  ],
+  "creditor_max_days": 119,
+  "exclude_debtors": [
+    "Novexa"
+  ]
 }

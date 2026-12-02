@@ -26,6 +26,8 @@ il_all = [(('LECTURE' if (l[1].strip().startswith('LPFNQF6') or l[1].strip().sta
 
 # ---- accepted quotes (API date is one day earlier than the Xero screen) ----
 _qfrom = (MSTART - dt.timedelta(days=1)).isoformat()
+_qf = CONFIG.get('quote_floor',{}).get(MSTART.strftime('%Y-%m'))
+if _qf: _qfrom = max(_qfrom, _qf)
 QS = [q for q in xero(CO, '/Quotes', Status='ACCEPTED', DateFrom=_qfrom) if q['status'] == 'ACCEPTED' and q['date'] >= _qfrom]
 
 def qlines(qs):
