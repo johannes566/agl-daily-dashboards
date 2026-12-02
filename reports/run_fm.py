@@ -56,7 +56,7 @@ if MODE == 'release':
     url = bird.public_link(dr['pdf']) or bird.upload_pdf(dr['pdf'])
     ok = 0
     for to in HELD:
-        code, _ = bird.send_template(to, 'agl_report_pdf', {'header_url': url, 'header_filename': os.path.basename(dr['pdf']), 'report_name': NAME, 'report_date': D.strftime('%d %b %Y')}, f'fm-rel-{D}-{to}')
+        code, _ = bird.send_template(to, 'agl_report_pdf', {'header_url': url, 'header_filename': f'BCS_Daily_FM_Report_{D}.pdf', 'report_name': NAME, 'report_date': D.strftime('%d %b %Y')}, f'fm-rel-{D}-{to}')
         print('released to', to[-4:], 'HTTP', code); ok += code < 300
     if ok:
         dr['released'] = True; json.dump(dr, open(DRAFT, 'w'))
@@ -229,7 +229,7 @@ CE += [Paragraph('Daily Financial Management Report', ParagraphStyle('ct', paren
 SimpleDocTemplate(cover, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm).build(CE)
 
 # ---- merge ----
-final = os.path.join(OUT, f'BCS_Daily_FM_Report_{D}.pdf')
+final = os.path.join(OUT, f'BCS_Daily_FM_Report_{D}_{dt.datetime.now():%H%M%S}.pdf')   # unique name: a repeated URL is served from cache by WhatsApp
 w = PdfWriter()
 for f in [cover, S and S['pdf'], p2, p35]:
     if f and os.path.exists(f):
@@ -238,7 +238,7 @@ w.write(open(final, 'wb'))
 json.dump({'built_utc': dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S'), 'pdf': final, 'problems': problems, 'gaps': gaps}, open(DRAFT, 'w'))
 url = bird.public_link(final) or bird.upload_pdf(final)
 tag = 'DRAFT, ' + ('; '.join(warns) + '. ' if warns else '') + ('DATA CHECKS FAILED: ' + '; '.join(problems)[:200] if problems else 'data checks passed') + '. Reply APPROVE or HOLD before 16:45.'
-code, _ = bird.send_template(OWNER, 'agl_report_pdf', {'header_url': url, 'header_filename': os.path.basename(final), 'report_name': NAME + ' DRAFT', 'report_date': D.strftime('%d %b %Y')}, f'fm-draft-{D}-{dt.datetime.now():%H%M%S}')
+code, _ = bird.send_template(OWNER, 'agl_report_pdf', {'header_url': url, 'header_filename': f'BCS_Daily_FM_Report_{D}.pdf', 'report_name': NAME + ' DRAFT', 'report_date': D.strftime('%d %b %Y')}, f'fm-draft-{D}-{dt.datetime.now():%H%M%S}')
 print('draft to COO HTTP', code)
-tell(tag + (' Gaps: ' + '; '.join(gaps)[:200] if gaps else ''), f'fm-draft-note-{D}-{dt.datetime.now():%H%M%S}')
+print('draft status:', tag)
 print('problems:', problems, 'gaps:', gaps)
