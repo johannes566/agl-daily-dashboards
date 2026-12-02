@@ -9,6 +9,8 @@ import bird
 STATE = os.path.join(os.environ.get('TOKEN_DIR', '/tmp/state'), 'state'); os.makedirs(STATE, exist_ok=True)
 OUT_DIR = os.path.join(STATE, 'out'); os.makedirs(OUT_DIR, exist_ok=True)
 D = today()
+if not CONFIG.get('standalone_dashboard', True):
+    print('Standalone BCS dashboard switched off by the COO on 2 Dec 2026: it is now section 1 of the Daily FM Report. Nothing sent.'); sys.exit(0)
 TEST_ONLY = os.environ.get('TEST_ONLY', 'true').lower() == 'true'
 RECIP = CONFIG['recipients'][:1] if TEST_ONLY else CONFIG['recipients']
 OWNER = CONFIG['recipients'][0]

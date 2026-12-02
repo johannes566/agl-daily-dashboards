@@ -44,5 +44,6 @@
   ],
   "cutoff_days": 3,
   "large_load": 50000,
-  "verified_docs": []
+  "verified_docs": [],
+  "standalone_dashboard": false
 }
