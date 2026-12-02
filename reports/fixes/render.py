@@ -1,4 +1,5 @@
 """PDF layout for the daily fixes report (approved 30 Nov 2026): Debtors, Creditors and Allocations, Bank Reconciliations. No summary page."""
+import datetime as dt
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.styles import ParagraphStyle
@@ -14,7 +15,7 @@ hdr = ParagraphStyle('h', parent=cell, fontName='Helvetica-Bold', textColor=colo
 ADV = 'Advisory only: no accounting records, payments, approvals, or financial commitments have been changed or executed.'
 H = ['Ref', 'Day', 'What is wrong', 'Do exactly this', 'Evidence you keep', 'Done when']
 W = [14, 9, 44, 62, 26, 27]
-PAGES = {'debt': ('Daily Fixes: Debtors', 'Liz', 'DEBTORS', 'DB'),
+PAGES = {'debt': ('Daily Accounting Fixes and Debtors Management', 'Liz', 'DEBTORS: FIXES', 'DB'),
          'cred': ('Daily Fixes: Creditors and Allocations', 'Berenice', 'CREDITORS AND ALLOCATIONS', 'AL'),
          'bank': ('Daily Fixes: Bank Reconciliations', 'Berenice', 'BANK RECONCILIATIONS', 'BR')}
 
@@ -37,7 +38,30 @@ def strip(txt):
     t.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, -1), LIGHT), ('LEFTPADDING', (0, 0), (-1, -1), 6), ('TOPPADDING', (0, 0), (-1, -1), 4), ('BOTTOMPADDING', (0, 0), (-1, -1), 4)])); return t
 
 
-def page(kind, items, errors, day, today, cleared, test):
+def dm_section(dm, commit, today):
+    S = [Spacer(1, 8), Paragraph('DEBTORS MANAGEMENT: OVERDUE PAYMENTS TO FOLLOW UP', h2),
+         Paragraph('Overdue means late by the customer\'s own terms: COD is due on the invoice date; 30 or 45 days statement is due 30 or 45 days after the end of the invoice month. Liz: reply on WhatsApp with the customer and the date they commit to pay. Those dates drive the cash forecast. Customers 15 or more days late, or with a missed commitment, are marked ESCALATE for the COO.', small), Spacer(1, 3)]
+    if dm is None:
+        return S + [Paragraph('<b>NOT CHECKED</b> Sales invoices could not be read from Xero today.', small)]
+    if not dm:
+        return S + [Paragraph('<b>Nothing is overdue by the customers\' terms.</b>', base)]
+    rows = [['Customer', 'Terms', 'Invoices', 'Overdue (incl VAT)', 'Oldest due', 'Days late', 'Commitment date', 'Action']]
+    tot = 0
+    for o in dm:
+        c = commit.get(o['customer'])
+        cd = dt.date.fromisoformat(c['date']) if c else None
+        if cd is None: com, act = '<b>NONE. Liz to provide</b>', ('Chase today; ESCALATE' if o['late'] >= 15 else 'Chase today')
+        elif cd < today: com, act = f'{cd:%-d %b} <b>(missed)</b>', 'Commitment broken. ESCALATE'
+        else: com, act = f'{cd:%-d %b}', 'Hold to commitment'
+        tot += o['amount']
+        rows.append([o['customer'], {'COD': 'COD', '30': '30 days stmt', '45': '45 days stmt'}[o['terms']], str(o['n']), 'R{:,.2f}'.format(o['amount']), f"{o['oldest_due']:%-d %b}", str(o['late']), com, act])
+    rows.append(['<b>Total overdue by terms</b>', '', '', '<b>R{:,.2f}</b>'.format(tot), '', '', '', ''])
+    t = Table([[P(c, hdr if i == 0 else cell) for c in r] for i, r in enumerate(rows)], colWidths=[40 * mm, 20 * mm, 14 * mm, 28 * mm, 18 * mm, 14 * mm, 28 * mm, 20 * mm], repeatRows=1)
+    t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LINEBELOW', (0, 0), (-1, -1), 0.25, colors.HexColor('#cfd6df')), ('BACKGROUND', (0, 0), (-1, 0), NAVY), ('LEFTPADDING', (0, 0), (-1, -1), 3), ('RIGHTPADDING', (0, 0), (-1, -1), 3), ('TOPPADDING', (0, 0), (-1, -1), 2.4), ('BOTTOMPADDING', (0, 0), (-1, -1), 2.6)]))
+    return S + [t, Spacer(1, 3), Paragraph('Novexa (intercompany) is not included. Credit notes and part-payments not yet allocated are not netted here.', small)]
+
+
+def page(kind, items, errors, day, today, cleared, test, dm=None, commit=None):
     title, who, label, pre = PAGES[kind]
     mine = sorted([i for i in items if i['page'] == kind], key=lambda i: (i['group'], i['date']))
     unchecked = [e for e in errors if kind == 'bank' and e[1] in ('payments', 'bank transactions', 'bank transfers')
@@ -67,17 +91,19 @@ def page(kind, items, errors, day, today, cleared, test):
         S.append(Paragraph('<b>NOTHING TO FIX</b>', ParagraphStyle('nf', parent=base, fontSize=14, leading=18, textColor=GRN)))
     if unchecked:
         S += [Spacer(1, 5), Paragraph('<font color="#b3261e"><b>Could not read from Xero today, so these are not confirmed clear:</b></font> ' + '; '.join(f'{c} {l}' for c, l, _ in unchecked) + '.', small)]
+    if kind == 'debt':
+        S += dm_section(dm, commit or {}, today)
     S += [Spacer(1, 3), Paragraph(ADV, small)]
     return S
 
 
-def build(path, kinds, items, errors, day, today, cleared, test):
+def build(path, kinds, items, errors, day, today, cleared, test, dm=None, commit=None):
     def footer(c, d):
         c.saveState(); c.setFont('Helvetica', 7); c.setFillColor(GREY)
         c.drawString(14 * mm, 8 * mm, 'AGL Financial Intelligence | Daily fixes | Advisory only'); c.drawRightString(196 * mm, 8 * mm, f'Page {d.page}'); c.restoreState()
     S = []
     for n, k in enumerate(kinds):
         if n: S.append(PageBreak())
-        S += page(k, items, errors, day, today, cleared, test)
+        S += page(k, items, errors, day, today, cleared, test, dm, commit)
     SimpleDocTemplate(path, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=12 * mm, bottomMargin=14 * mm,
                       title='AGL Daily Fixes', author='AGL AI Director of Financial Intelligence').build(S, onFirstPage=footer, onLaterPages=footer)

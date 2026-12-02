@@ -141,3 +141,49 @@ def run_checks(xero, today):
                     ev='Statement; source document.', done='Remaining credit shows R0.00.'))
 
     return items, errors, latest
+
+
+# ---- debtors management (Liz): overdue by the CUSTOMER's terms, not by the date Xero shows ----
+# Terms ruled by the COO on 2 Dec 2026. COD: due on the invoice date. Statement terms: the statement goes out at month end and the
+# customer then has 30 (or 45) days, so due = end of the invoice month + 30 (or 45) days.
+COD = [r'\bapl\b', r'woodbender', r'\bdigi', r'franklin', r"\bcj'?s?\b", r'wheel collision', r'\buwc\b', r'western cape', r'stellenbosch universit',
+       r'heineken', r'distell', r'nederburg', r'plankenbrug']
+D45 = [r'glass partners', r'enviroserv']
+INTERCO = [r'novexa']
+
+
+def terms_of(name):
+    n = (name or '').lower()
+    if any(re.search(x, n) for x in INTERCO): return 'INTERCO'
+    if any(re.search(x, n) for x in COD): return 'COD'
+    if any(re.search(x, n) for x in D45): return '45'
+    return '30'
+
+
+def due_by_terms(inv_date, terms):
+    if terms == 'COD': return inv_date
+    eom = (inv_date.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)
+    return eom + dt.timedelta(days=45 if terms == '45' else 30)
+
+
+def debtors_mgmt(xero, today, errors):
+    """One row per customer with anything overdue by their own terms."""
+    rows_in = pull(xero, 'bcs', '/Invoices', errors, 'sales invoices', where='Type=="ACCREC"&&Status=="AUTHORISED"')
+    if rows_in is None:
+        return None
+    by = {}
+    for i in rows_in:
+        if not i.get('amountDue') or i['amountDue'] <= 0:
+            continue
+        who = (i.get('contact') or {}).get('name') or 'unknown customer'
+        t = terms_of(who)
+        if t == 'INTERCO':
+            continue
+        d = d_of(i['date']); due = due_by_terms(d, t)
+        if today > due:
+            o = by.setdefault(who, dict(customer=who, terms=t, amount=0.0, n=0, oldest_due=due, nums=[]))
+            o['amount'] += i['amountDue']; o['n'] += 1; o['oldest_due'] = min(o['oldest_due'], due); o['nums'].append(i['invoiceNumber'])
+    out = sorted(by.values(), key=lambda o: -o['amount'])
+    for o in out:
+        o['late'] = (today - o['oldest_due']).days
+    return out

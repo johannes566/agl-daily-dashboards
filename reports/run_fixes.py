@@ -13,7 +13,7 @@ D = today()
 RUN = dt.datetime.now().strftime('%H%M%S')
 TEST = os.environ.get('FIXES_TEST_ONLY', 'true').lower() == 'true'
 OWNER = CONFIG['recipients'][0]
-NAME = 'AGL Daily Fixes'
+NAME = 'AGL Daily Accounting Fixes and Debtors Management'
 
 
 def hold(reason):
@@ -51,7 +51,10 @@ items, errors, latest = guarded(lambda: checks.run_checks(xero, D))
 core_bad = [e for e in errors if e[1] in ('payments', 'bills') ]
 if len(core_bad) >= 4 or (errors and len(errors) >= 8):
     hold('Xero could not be read (' + errors[0][2][:90] + ')')
-print('items:', len(items), 'unreadable:', errors, flush=True)
+dm = guarded(lambda: checks.debtors_mgmt(xero, D, errors))
+cp = os.path.join(HERE, '..', 'data', 'commitments.json')
+commit = json.load(open(cp)) if os.path.exists(cp) else {}
+print('items:', len(items), 'overdue customers:', None if dm is None else len(dm), 'unreadable:', errors, flush=True)
 
 sp = os.path.join(STATE, 'fixes_seen.json')
 seen = json.load(open(sp)) if os.path.exists(sp) else {}
@@ -67,7 +70,7 @@ stamp = D.isoformat()
 files = {}
 for who, kinds in (('Liz', ['debt']), ('Berenice', ['cred', 'bank']), ('Johannes', ['debt', 'cred', 'bank'])):
     path = os.path.join(OUT_DIR, f'AGL_Daily_Fixes_{who}_{stamp}.pdf')
-    guarded(lambda: render.build(path, kinds, items, errors, day, D, cleared, TEST))
+    guarded(lambda: render.build(path, kinds, items, errors, day, D, cleared, TEST, dm, commit))
     files[who] = path
 old = sum(1 for v in day.values() if v >= 2)
 print('built', files, 'open:', len(items), 'open 2+ days:', old)
