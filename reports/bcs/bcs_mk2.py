@@ -31,8 +31,11 @@ try:
     from common import xero as _xr
     _ms=TODAY.replace(day=1)
     _po=_xr('bcs','/PurchaseOrders',where='Date>=DateTime(%d,%d,%d)'%(_ms.year,_ms.month,_ms.day))
-    _f=[p for p in _po if 'fleet' in ((p.get('Contact') or {}).get('Name') or '').lower() and p.get('Status') in ('AUTHORISED','BILLED')]
-    FUEL=round(sum(float(p.get('Total') or 0) for p in _f),2); FUEL_SRC='%d Absa fleet-card purchase orders'%len(_f)
+    import re as _re
+    # fuel POs: fleet-card fuel purchases and fuel stations. The card STATEMENT POs (reference starts AGL) are not fuel purchases and are left out.
+    _f=[p for p in _po if _re.search(r'fleet|engen|shell|sasol|astron|caltex|total|\bbp\b|fuel',((p.get('Contact') or {}).get('Name') or '').lower())
+        and p.get('Status') in ('AUTHORISED','BILLED') and not _re.match(r'\s*agl',str(p.get('Reference') or ''),_re.I)]
+    FUEL=round(sum(float(p.get('Total') or 0) for p in _f),2); FUEL_SRC='%d fuel purchase orders'%len(_f)
 except Exception as _e:
     print('fuel POs unreadable, using manual figure:',_e)
 _CONF=CONFIG.get('fixed_confirmed',{}).get(TODAY.strftime('%Y-%m'),[])
@@ -113,7 +116,7 @@ _known=('40654688','40654689','40654727','38778349','38778350','38778344')
 _names=('disclife','netcash','afriforum','media 24','nashua','secur','accountab','neasa','ambledown')
 _un=[r for r in rows if r[2] not in _known and not any(k in r[1].lower() for k in _names)]
 note=('From Xero bank postings 1 to %d %s. Lines management has confirmed as paid in full (Trinesoft Technologies in December) are taken at budget. '
- 'Fuel is %s, taken from the month\'s Absa fleet-card purchase orders in Xero (source: '+FUEL_SRC+'). '
+ 'Fuel is %s, taken from the month\'s fuel purchase orders in Xero (source: '+FUEL_SRC+'). '
  'Not allocated to a line yet: %s across %d postings. Payroll at month end and the remaining lines have not yet posted.')%(TODAY.day,MS,R(FUEL),R(sum(r[3] for r in _un)),len(_un))
 S.append(card([lab('FIXED COSTS AGAINST THE BREAK-EVEN BUDGET'),Spacer(1,2),ft,tt_,]));S.append(Spacer(1,3*mm))
 plan=tgt*.35-FXB; app=dv(FXB,tt)*td; gpb=bsk-(ri[1]+rq[1]+hi[1]+hq[1])
