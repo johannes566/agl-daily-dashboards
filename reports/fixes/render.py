@@ -38,6 +38,28 @@ def strip(txt):
     t.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, -1), LIGHT), ('LEFTPADDING', (0, 0), (-1, -1), 6), ('TOPPADDING', (0, 0), (-1, -1), 4), ('BOTTOMPADDING', (0, 0), (-1, -1), 4)])); return t
 
 
+REPLIES = None      # {'Liz': [(when, text)], ...} or None if WhatsApp could not be read
+REPLY_ERR = ''
+UNREAD = []         # Liz lines that were not recorded as commitments
+
+
+def reply_box(who, open_n):
+    S = [Spacer(1, 6), Paragraph(f'REPLIES FROM {who.upper()} (WORD FOR WORD, LAST 3 DAYS)', h2)]
+    if REPLIES is None:
+        return S + [Paragraph('<font color="#b3261e"><b>NOT CHECKED</b></font> WhatsApp replies could not be read today' + (f' ({REPLY_ERR})' if REPLY_ERR else '') + '.', small)]
+    cut = (dt.datetime.now() - dt.timedelta(days=3)).strftime('%Y-%m-%d')
+    mine = [(w, t) for w, t in REPLIES.get(who, []) if w[:10] >= cut][:6]
+    if not mine:
+        return S + [Paragraph(f'<b>No reply received.</b> {open_n} fix(es) are still open in Xero. A reply never closes a fix: it leaves this page only when Xero shows it done.', small)]
+    rows = [[w + ' ' + ' ' , t.replace('\n', '<br/>')] for w, t in mine]
+    t = Table([[P(a), P(b)] for a, b in rows], colWidths=[28 * mm, 154 * mm])
+    t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LINEBELOW', (0, 0), (-1, -1), 0.25, colors.HexColor('#cfd6df')), ('BACKGROUND', (0, 0), (-1, -1), LIGHT)]))
+    S += [t, Paragraph(f'{open_n} fix(es) are still open in Xero. A reply never closes a fix: it leaves this page only when Xero shows it done.', small)]
+    if who == 'Liz' and UNREAD:
+        S += [Paragraph('<b>Not recorded as a commitment</b> (send as <b>Customer: 10 Dec</b>): ' + '; '.join(t for _, t in UNREAD[:5]), small)]
+    return S
+
+
 def dm_section(dm, commit, today):
     S = [Spacer(1, 8), Paragraph('DEBTORS MANAGEMENT: OVERDUE PAYMENTS TO FOLLOW UP', h2),
          Paragraph('Overdue means late by the customer\'s own terms: COD is due on the invoice date; 30 or 45 days statement is due 30 or 45 days after the end of the invoice month. Liz: reply on WhatsApp with the customer and the date they commit to pay. Those dates drive the cash forecast. Customers 15 or more days late, or with a missed commitment, are marked ESCALATE for the COO.', small), Spacer(1, 3)]
@@ -93,6 +115,9 @@ def page(kind, items, errors, day, today, cleared, test, dm=None, commit=None):
         S += [Spacer(1, 5), Paragraph('<font color="#b3261e"><b>Could not read from Xero today, so these are not confirmed clear:</b></font> ' + '; '.join(f'{c} {l}' for c, l, _ in unchecked) + '.', small)]
     if kind == 'debt':
         S += dm_section(dm, commit or {}, today)
+        S += reply_box('Liz', len(mine))
+    if kind == 'bank':
+        S += reply_box('Berenice', len([i for i in items if i['page'] in ('cred', 'bank')]))
     S += [Spacer(1, 3), Paragraph(ADV, small)]
     return S
 

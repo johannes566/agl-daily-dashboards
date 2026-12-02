@@ -54,6 +54,14 @@ if len(core_bad) >= 4 or (errors and len(errors) >= 8):
 dm = guarded(lambda: checks.debtors_mgmt(xero, D, errors))
 cp = os.path.join(HERE, '..', 'data', 'commitments.json')
 commit = json.load(open(cp)) if os.path.exists(cp) else {}
+import replies
+try:
+    render.REPLIES = replies.load(bird, CONFIG.get('staff', {}), D)
+    _c, render.UNREAD = replies.commitments(render.REPLIES.get('Liz', []), [o['customer'] for o in (dm or [])], D)
+    commit.update(_c)   # a dated reply from Liz overrides the file
+    print('replies read:', {k: len(v) for k, v in render.REPLIES.items()}, 'commitments recorded:', list(_c))
+except Exception as e:
+    render.REPLIES = None; render.REPLY_ERR = str(e)[:80]; print('replies NOT read:', e)
 print('items:', len(items), 'overdue customers:', None if dm is None else len(dm), 'unreadable:', errors, flush=True)
 
 sp = os.path.join(STATE, 'fixes_seen.json')

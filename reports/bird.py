@@ -53,3 +53,19 @@ def public_link(path):
     name = os.path.basename(path)
     sig = hmac.new(os.environ['INTERNAL_KEY'].encode(), name.encode(), hashlib.sha256).hexdigest()[:40]
     return f'{base}/r/{sig}/{name}'
+
+
+def inbound(since_iso, limit=100):
+    """Inbound WhatsApp messages since an RFC 3339 time. Raises if Bird cannot be read, so the report says so instead of showing nothing."""
+    import urllib.parse
+    out, cursor = [], None
+    for _ in range(5):
+        q = {'direction': 'inbound', 'created_after': since_iso, 'limit': str(limit)}
+        if cursor: q['starting_after'] = cursor
+        code, js = _req('GET', '/v1/whatsapp/messages?' + urllib.parse.urlencode(q))
+        if code >= 300:
+            raise RuntimeError(f'Bird inbound read failed (HTTP {code})')
+        out += js.get('data') or []
+        cursor = js.get('next_cursor')
+        if not cursor: break
+    return out

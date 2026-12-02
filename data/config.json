@@ -45,5 +45,9 @@
   "cutoff_days": 3,
   "large_load": 50000,
   "verified_docs": [],
-  "standalone_dashboard": false
+  "standalone_dashboard": false,
+  "staff": {
+    "Liz": "+27828863746",
+    "Berenice": "+27843422319"
+  }
 }
