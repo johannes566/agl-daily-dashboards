@@ -221,7 +221,7 @@ logo = os.path.join(HERE, '..', 'data', 'logo.png')
 CE = [Spacer(1, 70 * mm)]
 if os.path.exists(logo):
     from reportlab.platypus import Image
-    CE += [Image(logo, width=70 * mm, height=35 * mm, kind='proportional'), Spacer(1, 14 * mm)]
+    CE += [Image(logo, width=90 * mm, height=40 * mm, kind='proportional'), Spacer(1, 14 * mm)]
 CE += [Paragraph('Daily Financial Management Report', ParagraphStyle('ct', parent=render.h1, fontSize=26, leading=32)), Spacer(1, 4 * mm),
        Paragraph('Butlers Catering', ParagraphStyle('cs', parent=render.h1, fontSize=18, leading=22, textColor=render.GREY)), Spacer(1, 4 * mm),
        Paragraph(f'{D:%A %-d %B %Y}', render.base)]
