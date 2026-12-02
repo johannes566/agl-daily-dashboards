@@ -26,6 +26,15 @@ afri=s(lambda r:low(r,'afriforum'))
 m24=s(lambda r:low(r,'media 24'))
 nas=s(lambda r:low(r,'nashua'));sec=s(lambda r:low(r,'secur'));acc=s(lambda r:low(r,'accountab'));nea=s(lambda r:low(r,'neasa'))
 FUEL=CONFIG.get('fuel_manual',{}).get(TODAY.strftime('%Y-%m'),0.0)   # Absa fleet-card POs: not readable from the cloud, last verified manual figure
+FUEL_SRC='manual figure'
+try:
+    from common import xero as _xr
+    _ms=TODAY.replace(day=1)
+    _po=_xr('bcs','/PurchaseOrders',where='Date>=DateTime(%d,%d,%d)'%(_ms.year,_ms.month,_ms.day))
+    _f=[p for p in _po if 'fleet' in ((p.get('Contact') or {}).get('Name') or '').lower() and p.get('Status') in ('AUTHORISED','BILLED')]
+    FUEL=round(sum(float(p.get('Total') or 0) for p in _f),2); FUEL_SRC='%d Absa fleet-card purchase orders'%len(_f)
+except Exception as _e:
+    print('fuel POs unreadable, using manual figure:',_e)
 _CONF=CONFIG.get('fixed_confirmed',{}).get(TODAY.strftime('%Y-%m'),[])
 def _fx(n,a):
     return a if n in _CONF else 0   # a fixed cost counts as spent only once Finance has confirmed it against the reconciled bank
@@ -103,8 +112,8 @@ tt_=Table([[P('Total fixed costs',8.8,True),[Bar(FXS/FXB,w=46*mm)],N('%.0f%%'%(F
 _known=('40654688','40654689','40654727','38778349','38778350','38778344')
 _names=('disclife','netcash','afriforum','media 24','nashua','secur','accountab','neasa','ambledown')
 _un=[r for r in rows if r[2] not in _known and not any(k in r[1].lower() for k in _names)]
-note=('From Xero bank postings 1 to %d %s. Marwel Intercompany, Rental and Trinesoft Technologies are taken at budget as paid in full, per management. '
- 'Fuel is %s, the last verified manual figure for the month, and is zero until one is supplied (fleet-card purchase orders cannot be read from the cloud yet). '
+note=('From Xero bank postings 1 to %d %s. Lines management has confirmed as paid in full (Trinesoft Technologies in December) are taken at budget. '
+ 'Fuel is %s, taken from the month\'s Absa fleet-card purchase orders in Xero (source: '+FUEL_SRC+'). '
  'Not allocated to a line yet: %s across %d postings. Payroll at month end and the remaining lines have not yet posted.')%(TODAY.day,MS,R(FUEL),R(sum(r[3] for r in _un)),len(_un))
 S.append(card([lab('FIXED COSTS AGAINST THE BREAK-EVEN BUDGET'),Spacer(1,2),ft,tt_,]));S.append(Spacer(1,3*mm))
 plan=tgt*.35-FXB; app=dv(FXB,tt)*td; gpb=bsk-(ri[1]+rq[1]+hi[1]+hq[1])

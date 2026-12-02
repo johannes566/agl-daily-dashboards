@@ -23,7 +23,7 @@ const INTERNAL_KEY = process.env.INTERNAL_KEY || '';
 const ALLOWED = { // path -> collection key in Xero's reply
   '/Invoices': 'Invoices', '/Quotes': 'Quotes', '/Payments': 'Payments',
   '/BankTransactions': 'BankTransactions', '/Contacts': 'Contacts',
-  '/BankTransfers': 'BankTransfers', '/CreditNotes': 'CreditNotes', '/Overpayments': 'Overpayments', '/Prepayments': 'Prepayments',
+  '/BankTransfers': 'BankTransfers', '/PurchaseOrders': 'PurchaseOrders', '/CreditNotes': 'CreditNotes', '/Overpayments': 'Overpayments', '/Prepayments': 'Prepayments',
 };
 
 const SHAPE = { '/Invoices': shapeInvoice, '/Quotes': shapeQuote, '/BankTransactions': shapeBankTransaction, '/Payments': shapePayment };

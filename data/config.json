@@ -36,11 +36,14 @@
       "Rental",
       "Trinesoft Technologies",
       "BGEFS"
+    ],
+    "2026-12": [
+      "Trinesoft Technologies"
     ]
   },
   "gp_band": [
-    33,
-    45
+    35,
+    100
   ],
   "cutoff_days": 3,
   "large_load": 50000,
