@@ -102,7 +102,7 @@ for i in inv or []:
     raw = (i.get('contact') or {}).get('name') or 'unknown'
     if checks.terms_of(raw) == 'INTERCO': continue
     o = deb.setdefault(checks.group_of(raw), [0.0] * 6)
-    o[bucket((D - d_of(i['dueDate'])).days)] += i['amountDue']
+    o[bucket((D - checks.due_by_terms(d_of(i['date']), checks.terms_of(raw))).days)] += i['amountDue']   # due by the customer's own terms (COD = invoice date)
 deb_tot = sum(sum(v) for v in deb.values())
 qts = {}
 try:
