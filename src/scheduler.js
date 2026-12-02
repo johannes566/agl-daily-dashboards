@@ -59,7 +59,7 @@ function startFmSchedule() {
   const cfg = () => { try { return JSON.parse(readFileSync(join(process.cwd(), 'data', 'config.json'), 'utf8')); } catch { return {}; } };
   const mark = (name, date) => { const f = join(STATE_DIR, name); let l = {}; try { if (existsSync(f)) l = JSON.parse(readFileSync(f, 'utf8')); } catch {} if (l.date === date) return false; writeFileSync(f, JSON.stringify({ date })); return true; };
   const c0 = cfg(); const t = sast();
-  if (c0.fm_boot_test === t.date && mark('fm_boot_test.json', t.date)) { console.log('fm: boot test draft to the COO only'); setTimeout(() => runFm('draft'), 25000); }
+  if (String(c0.fm_boot_test || '').startsWith(t.date) && mark('fm_boot_test.json', String(c0.fm_boot_test))) { console.log('fm: boot test draft to the COO only'); setTimeout(() => runFm('draft'), 25000); }
   setInterval(() => {
     const c = cfg(); const n = sast();
     if (!c.fm_schedule || ['Sat', 'Sun'].includes(n.weekday)) return;
