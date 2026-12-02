@@ -47,9 +47,31 @@ function startFixesSchedule() {
   }, 30000);
 }
 
+function runFm(mode) {
+  const child = spawn('python3', ['reports/run_fm.py'], { env: { ...process.env, FM_MODE: mode } });
+  child.stdout.on('data', (d) => process.stdout.write(`[fm-${mode}] ${d}`));
+  child.stderr.on('data', (d) => process.stdout.write(`[fm-${mode}!] ${d}`));
+  child.on('close', (c) => console.log(`[fm-${mode}] finished with code ${c}`));
+}
+
+/** FM report: draft to the COO about 16:15, release to the CEO about 16:45 only on his APPROVE. Controlled from data/config.json (fm_schedule, fm_boot_test). */
+function startFmSchedule() {
+  const cfg = () => { try { return JSON.parse(readFileSync(join(process.cwd(), 'data', 'config.json'), 'utf8')); } catch { return {}; } };
+  const mark = (name, date) => { const f = join(STATE_DIR, name); let l = {}; try { if (existsSync(f)) l = JSON.parse(readFileSync(f, 'utf8')); } catch {} if (l.date === date) return false; writeFileSync(f, JSON.stringify({ date })); return true; };
+  const c0 = cfg(); const t = sast();
+  if (c0.fm_boot_test === t.date && mark('fm_boot_test.json', t.date)) { console.log('fm: boot test draft to the COO only'); setTimeout(() => runFm('draft'), 25000); }
+  setInterval(() => {
+    const c = cfg(); const n = sast();
+    if (!c.fm_schedule || ['Sat', 'Sun'].includes(n.weekday)) return;
+    if (n.minutes >= 16 * 60 + 15 && n.minutes < 16 * 60 + 45 && mark('fm_draft.json', n.date)) { console.log('fm: draft'); runFm('draft'); }
+    if (n.minutes >= 16 * 60 + 45 && n.minutes <= 17 * 60 + 30 && mark('fm_release.json', n.date)) { console.log('fm: release check'); runFm('release'); }
+  }, 30000);
+}
+
 export function startScheduler() {
   mkdirSync(STATE_DIR, { recursive: true });
   startFixesSchedule();
+  startFmSchedule();
   if (process.env.RUN_ON_START === 'true') {
     console.log('RUN_ON_START: one test run to the first recipient only');
     setTimeout(() => run(true), 15000);

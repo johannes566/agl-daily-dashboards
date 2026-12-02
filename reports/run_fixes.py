@@ -103,4 +103,10 @@ if sent:
     json.dump({'ids': {**seen['ids'], **{k: seen['ids'].get(k, D.isoformat()) for k in now_ids}}, 'pages': now_ids}, open(sp, 'w'))
     # forget items that are no longer open so a re-opened item starts at day 1
     st = json.load(open(sp)); st['ids'] = {k: v for k, v in st['ids'].items() if k in now_ids}; json.dump(st, open(sp, 'w'))
+if not TEST and to.get('Liz'):
+    try:
+        code, _ = bird.send_template(to['Liz'], 'agl_daily_report', {'report_name': 'ABSA balance request', 'report_date': D.strftime('%d %b %Y'),
+            'headline': 'Good morning Liz. Please reply with the available balance in ABSA, for example: ABSA 123456.78. If you can, also list the money received and paid yesterday.', 'report_link': 'Reply here'}, f'absa-ask-{stamp}')
+        print('ABSA request to Liz HTTP', code)
+    except Exception as e: print('ABSA request failed', e)
 print('done, delivered:', sent)

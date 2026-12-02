@@ -1,0 +1,215 @@
+"""AGL BCS Daily FM Report (7 sections). FM_MODE=draft: build, gate, send DRAFT to the COO only (about 16:15).
+FM_MODE=release: send the saved draft to the held recipients only if the COO has replied APPROVE today after the draft (about 16:45).
+Advisory only. Reads Xero and WhatsApp replies; changes nothing."""
+import os, sys, json, re, csv, subprocess, datetime as dt, traceback
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, 'fixes'))
+from common import CONFIG, today, xero
+import bird, checks, render, replies
+from reportlab.lib.pagesizes import A4
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak
+from reportlab.lib import colors
+from pypdf import PdfWriter, PdfReader
+
+STATE = os.path.join(os.environ.get('TOKEN_DIR', '/tmp/state'), 'state'); os.makedirs(STATE, exist_ok=True)
+OUT = os.path.join(STATE, 'out'); os.makedirs(OUT, exist_ok=True)
+D = today(); MODE = os.environ.get('FM_MODE', 'draft')
+OWNER = CONFIG['recipients'][0]; HELD = CONFIG.get('held_recipients', [])
+NAME = 'BCS Daily FM Report'
+R = lambda v: ('-' if v < 0 else '') + 'R{:,.0f}'.format(abs(v))
+DRAFT = os.path.join(STATE, f'fm_draft_{D.isoformat()}.json')
+mm = 2.8346456693
+
+
+def tell(msg, key):
+    code, _ = bird.send_template(OWNER, 'agl_daily_report', {'report_name': NAME, 'report_date': D.strftime('%d %b %Y'), 'headline': msg, 'report_link': 'See your WhatsApp'}, key)
+    print('notice to COO HTTP', code)
+
+
+def digits(n): return re.sub(r'\D', '', n or '')[-9:]
+
+
+def inbound_today(number):
+    since = f'{D.isoformat()}T00:00:00+02:00'
+    out = []
+    for m in bird.inbound(since):
+        if digits((m.get('from') or {}).get('phone_number')) == digits(number):
+            out.append((m.get('created_at', ''), replies._text(m).strip()))
+    return sorted(out)
+
+# ---------------- RELEASE ----------------
+if MODE == 'release':
+    if not os.path.exists(DRAFT):
+        tell('NOT SENT to the CEO: no draft report exists for today.', f'fm-rel-nodraft-{D}'); sys.exit(1)
+    dr = json.load(open(DRAFT))
+    if dr.get('released'):
+        print('already released'); sys.exit(0)
+    msgs = [(w, t) for w, t in inbound_today(OWNER) if w > dr['built_utc']]
+    verdicts = [re.match(r'\s*(approve|hold)\b', t, re.I) for _, t in msgs]
+    verdicts = [v.group(1).lower() for v in verdicts if v]
+    if not verdicts or verdicts[-1] != 'approve':
+        tell('NOT SENT to the CEO: no APPROVE from you after the draft (' + ('you replied HOLD' if verdicts else 'no reply') + '). Tell me what to correct in this chat and reply APPROVE when ready.', f'fm-rel-no-{D}')
+        sys.exit(1)
+    if dr['problems']:
+        tell('NOT SENT to the CEO: the draft still has open data problems: ' + '; '.join(dr['problems'])[:300], f'fm-rel-prob-{D}'); sys.exit(1)
+    url = bird.public_link(dr['pdf']) or bird.upload_pdf(dr['pdf'])
+    ok = 0
+    for to in HELD:
+        code, _ = bird.send_template(to, 'agl_report_pdf', {'header_url': url, 'header_filename': os.path.basename(dr['pdf']), 'report_name': NAME, 'report_date': D.strftime('%d %b %Y')}, f'fm-rel-{D}-{to}')
+        print('released to', to[-4:], 'HTTP', code); ok += code < 300
+    if ok:
+        dr['released'] = True; json.dump(dr, open(DRAFT, 'w'))
+        tell(f'Released to the CEO at your approval ({ok} recipient).', f'fm-rel-ok-{D}')
+    sys.exit(0)
+
+# ---------------- DRAFT ----------------
+problems, gaps = [], []
+env = dict(os.environ, OUT_DIR=OUT, REPORT_DATE=D.isoformat())
+p = subprocess.run([sys.executable, os.path.join(HERE, 'bcs', 'bcs_mk2.py')], env=env, capture_output=True, text=True)
+S = None
+if p.returncode == 0:
+    S = json.load(open(os.path.join(OUT, 'bcs_summary.json')))
+    problems += list(S['issues'])
+    lo, hi = CONFIG.get('gp_band', [33, 45])
+    if S['basket'] and not (lo <= S['gp_pct'] <= hi):
+        problems.append(f"weighted GP {S['gp_pct']}% is outside the expected band {lo}% to {hi}%")
+else:
+    problems.append('section 1 dashboard builder crashed: ' + (p.stderr.strip().splitlines() or ['unknown'])[-1][:120]); print(p.stderr[-1200:])
+
+errors = []
+try:
+    items, errs, latest = checks.run_checks(xero, D); errors += errs
+    dm = checks.debtors_mgmt(xero, D, errors)
+except Exception as e:
+    traceback.print_exc(); items, dm = [], None; problems.append('section 2/3 Xero read failed: ' + str(e)[:100])
+if errors: gaps.append('Xero could not read: ' + '; '.join(str(e[2])[:50] for e in errors[:3]))
+
+def pull(path, where):
+    try: return xero('bcs', path, where=where)
+    except Exception as e: gaps.append(f'{path} unreadable: {str(e)[:60]}'); return None
+
+def d_of(x): return dt.date.fromisoformat(str(x)[:10])
+inv = pull('/Invoices', 'Type=="ACCREC"&&Status=="AUTHORISED"')
+bills = pull('/Invoices', 'Type=="ACCPAY"&&Status=="AUTHORISED"')
+
+# ---- section 3: debtors ----
+BK = ['Not yet due', '1-30', '31-60', '61-90', '91+']
+def bucket(days): return 0 if days <= 0 else 1 if days <= 30 else 2 if days <= 60 else 3 if days <= 90 else 4
+deb = {}
+for i in inv or []:
+    if (i.get('amountDue') or 0) <= 0: continue
+    raw = (i.get('contact') or {}).get('name') or 'unknown'
+    if checks.terms_of(raw) == 'INTERCO': continue
+    o = deb.setdefault(checks.group_of(raw), [0.0] * 5)
+    o[bucket((D - d_of(i['dueDate'])).days)] += i['amountDue']
+deb_tot = sum(sum(v) for v in deb.values())
+qts = {}
+try:
+    qf = max((D.replace(day=1) - dt.timedelta(days=1)).isoformat(), CONFIG.get('quote_floor', {}).get(D.strftime('%Y-%m'), '0'))
+    for q in xero('bcs', '/Quotes', Status='ACCEPTED', DateFrom=qf):
+        if q['status'] == 'ACCEPTED' and q['date'] >= qf:
+            n = checks.group_of((q.get('contact') or {}).get('name'))
+            qts[n] = qts.get(n, 0) + sum(float(l.get('lineAmount') or 0) for l in q['lineItems'])
+except Exception as e: gaps.append('accepted quotes unreadable: ' + str(e)[:60])
+
+# ---- section 4: creditors (on-account list only, 0-119 days overdue, credit card payments excluded) ----
+OK = [x.lower() for x in CONFIG.get('onaccount_suppliers', [])]
+MAXD = CONFIG.get('creditor_max_days', 119)
+cred = {}; excl_n = 0; excl_v = 0.0
+for b in bills or []:
+    if (b.get('amountDue') or 0) == 0: continue
+    nm = (b.get('contact') or {}).get('name') or 'unknown'
+    if nm.lower().startswith('makro') and 'account' not in nm.lower(): continue   # ruling B8: ignore the second Makro contact
+    if not any(k in nm.lower() for k in OK):
+        excl_n += 1; excl_v += b['amountDue']; continue
+    late = (D - d_of(b['dueDate'])).days
+    if late > MAXD: continue
+    o = cred.setdefault(nm, [0.0] * 5); o[bucket(late)] += b['amountDue']
+cred_tot = sum(sum(v) for v in cred.values())
+
+# ---- section 7: plan V1 vs Liz's confirmed ABSA balance ----
+plan = {r['date']: r for r in csv.DictReader(open(os.path.join(HERE, '..', 'data', 'plan_v1.csv')))}
+pr = plan.get(D.isoformat())
+absa = None
+try:
+    for w, t in reversed(inbound_today(CONFIG['staff']['Liz'])):
+        m = re.search(r'absa\D{0,12}(-?\s?[\d\s,]+(?:\.\d{1,2})?)', t, re.I)
+        if m: absa = (float(re.sub(r'[\s,]', '', m.group(1))), w); break
+except Exception as e: gaps.append('Liz replies unreadable: ' + str(e)[:50])
+if not absa: gaps.append('ABSA available balance not yet confirmed by Liz today')
+if not inv: problems.append('debtors unreadable')
+if not bills: problems.append('creditors unreadable')
+
+# ---- build sections 3 to 7 PDF ----
+from reportlab.lib.styles import ParagraphStyle
+B = render.base; H2 = render.h2; C = render.cell
+def tab(rows, widths, hdr=True):
+    t = Table([[Paragraph(str(c), render.hdr if (hdr and r == 0) else C) for c in row] for r, row in enumerate(rows)], colWidths=[w * mm for w in widths], repeatRows=1)
+    t.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, 0), render.NAVY), ('LINEBELOW', (0, 0), (-1, -1), .25, colors.HexColor('#cfd6df')), ('VALIGN', (0, 0), (-1, -1), 'TOP')])); return t
+E = [Paragraph(f'{NAME}, sections 3 to 7', render.h1), Paragraph(f'{D:%A %-d %B %Y}. DRAFT for COO approval. Data status below each section.', render.small), Spacer(1, 6)]
+E += [Paragraph('3. Debtors (ageing by days past Xero due date; Novexa intercompany excluded)', H2)]
+rows = [['Customer'] + BK + ['Total', 'Accepted quotes (this month)']]
+for k, v in sorted(deb.items(), key=lambda kv: -sum(kv[1]))[:25]:
+    rows.append([k] + [R(x) if x else '' for x in v] + [R(sum(v)), R(qts.get(k, 0)) if qts.get(k) else ''])
+rows.append(['Total'] + [R(sum(v[i] for v in deb.values())) for i in range(5)] + [R(deb_tot), R(sum(qts.values()))])
+E += [tab(rows, [44, 20, 18, 18, 18, 18, 22, 24])]
+E += [Paragraph(f'Overdue by the customer\'s own terms (COD / 30 / 45 days from statement): {len(dm or [])} customers, {R(sum(o["amount"] for o in dm or []))}. Largest: ' + '; '.join(f'{o["customer"]} {R(o["amount"])} ({o["late"]}d)' for o in (dm or [])[:5]) + '. Detail is section 2 (Liz). Downward payment trends: NOT YET AVAILABLE, payment-history analysis is not built; stated as a gap, not guessed.', render.small)]
+E += [Paragraph('4. Creditors (approved on-account suppliers only, 0 to 119 days overdue, credit-card paid suppliers excluded)', H2)]
+rows = [['Supplier'] + ['Not yet due', '1-30', '31-60', '61-90', '91-119'] + ['Total']]
+for k, v in sorted(cred.items(), key=lambda kv: -sum(kv[1])):
+    rows.append([k] + [R(x) if x else '' for x in v[:4]] + [R(v[4]) if v[4] else ''] + [R(sum(v))])
+rows.append(['Total'] + [R(sum(v[i] for v in cred.values())) for i in range(5)] + [R(cred_tot)])
+E += [tab(rows, [58, 22, 18, 18, 18, 20, 24]), Paragraph(f'Left out: {excl_n} bills ({R(excl_v)}) from suppliers not on the approved on-account list (paid by credit card), bills over 119 days, and the second Makro contact. Supplier payment-trend analysis: NOT YET AVAILABLE.', render.small)]
+E += [Paragraph('5. Actions', H2)]
+act = []
+for o in (dm or []):
+    if o['late'] >= 15: act.append(('IMPORTANT', f'{o["customer"]}: {R(o["amount"])} is {o["late"]} days past terms. Liz to obtain a payment date.', 'Sales / Liz'))
+for pm in problems: act.append(('CRITICAL', 'Data check failed: ' + pm, 'Finance (report is held)'))
+if not absa: act.append(('IMPORTANT', 'ABSA available balance not confirmed today.', 'Liz'))
+n_unrec = sum(1 for i in items if i['page'] == 'bank')
+if n_unrec: act.append(('IMPORTANT', f'{n_unrec} bank items unreconciled, so fixed costs are not treated as paid until Berenice clears them.', 'Berenice'))
+rows = [['Tier', 'Action', 'Owner']] + [list(a) for a in sorted(act, key=lambda a: {'CRITICAL': 0, 'IMPORTANT': 1}.get(a[0], 2))[:18]] if act else [['Tier', 'Action', 'Owner'], ['', 'None raised.', '']]
+E += [tab(rows, [24, 120, 38])]
+E += [Paragraph('6. Liquidity (debtors and creditors balances only)', H2)]
+ratio = (deb_tot / cred_tot) if cred_tot > 0 else None
+E += [tab([['Debtors (ex Novexa)', 'Creditors (approved on-account, 0-119d)', 'Debtors : creditors', 'Net'], [R(deb_tot), R(cred_tot), f'{ratio:.2f}' if ratio else 'n/a', R(deb_tot - cred_tot)]], [45, 60, 40, 37]),
+      Paragraph('Accepted quotes and bank balances are not in this ratio, as ruled.', render.small)]
+E += [Paragraph('7. Cashflow against the 6 Nov plan (V1 draft baseline, not formally approved)', H2)]
+if pr:
+    pa = float(pr['available']); pc = float(pr['closing_balance'])
+    if absa:
+        diff = absa[0] - pa
+        E += [tab([['Date', 'Plan available', 'Actual available (Liz, ABSA)', 'Variance', 'Plan account balance'], [D.isoformat(), R(pa), R(absa[0]), R(diff), R(pc)]], [28, 34, 52, 30, 38]),
+              Paragraph('Corrective action rule: a shortfall against plan is traced to receipts that did not arrive (section 3) or payments made earlier than planned (section 4) and routed to the COO. Cause not yet assigned: needs the bank detail from Liz.' if diff < 0 else 'At or ahead of plan.', render.small)]
+    else:
+        E += [tab([['Date', 'Plan available', 'Actual available', 'Variance'], [D.isoformat(), R(pa), 'NOT CONFIRMED', 'cannot be measured']], [28, 40, 60, 54])]
+else:
+    E += [Paragraph('No plan row for today in the stored V1 baseline (stored window 30 Nov to 31 Dec).', render.small)]
+E += [Spacer(1, 6), Paragraph('Data gaps: ' + ('; '.join(gaps) or 'none') + '.', render.small), Paragraph(render.ADV, render.small)]
+p35 = os.path.join(OUT, f'fm_s3to7_{D}.pdf')
+SimpleDocTemplate(p35, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=12 * mm, bottomMargin=12 * mm).build(E)
+
+# ---- section 2: fixes pages as sent to Liz and Berenice ----
+p2 = os.path.join(OUT, f'fm_s2_{D}.pdf')
+try:
+    sp = os.path.join(STATE, 'fixes_seen.json'); seen = json.load(open(sp)) if os.path.exists(sp) else {'ids': {}}
+    day = {i['id']: max(1, (D - dt.date.fromisoformat(seen.get('ids', {}).get(i['id'], D.isoformat()))).days + 1) for i in items}
+    render.REPLIES = None
+    render.build(p2, ['debt', 'cred', 'bank'], items, errors, day, D, {}, False, dm, {})
+except Exception as e:
+    traceback.print_exc(); p2 = None; problems.append('section 2 fixes pages could not be built')
+
+# ---- merge ----
+final = os.path.join(OUT, f'BCS_Daily_FM_Report_{D}.pdf')
+w = PdfWriter()
+for f in [S and S['pdf'], p2, p35]:
+    if f and os.path.exists(f):
+        for pg in PdfReader(f).pages: w.add_page(pg)
+w.write(open(final, 'wb'))
+json.dump({'built_utc': dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S'), 'pdf': final, 'problems': problems, 'gaps': gaps}, open(DRAFT, 'w'))
+url = bird.public_link(final) or bird.upload_pdf(final)
+tag = 'DRAFT, ' + ('DATA CHECKS FAILED: ' + '; '.join(problems)[:200] if problems else 'data checks passed') + '. Reply APPROVE or HOLD before 16:45.'
+code, _ = bird.send_template(OWNER, 'agl_report_pdf', {'header_url': url, 'header_filename': os.path.basename(final), 'report_name': NAME + ' DRAFT', 'report_date': D.strftime('%d %b %Y')}, f'fm-draft-{D}-{dt.datetime.now():%H%M%S}')
+print('draft to COO HTTP', code)
+tell(tag + (' Gaps: ' + '; '.join(gaps)[:200] if gaps else ''), f'fm-draft-note-{D}-{dt.datetime.now():%H%M%S}')
+print('problems:', problems, 'gaps:', gaps)

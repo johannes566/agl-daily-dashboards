@@ -83,5 +83,7 @@
   "creditor_max_days": 119,
   "exclude_debtors": [
     "Novexa"
-  ]
+  ],
+  "fm_schedule": false,
+  "fm_boot_test": "2026-12-02"
 }
