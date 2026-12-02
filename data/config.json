@@ -49,7 +49,8 @@
   "large_load": 50000,
   "verified_docs": [
     "INV-0504",
-    "INV-0505"
+    "INV-0505",
+    "INV-0509"
   ],
   "standalone_dashboard": false,
   "staff": {
