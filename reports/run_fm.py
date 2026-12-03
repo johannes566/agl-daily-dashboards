@@ -158,8 +158,10 @@ pr = plan.get(D.isoformat())
 absa = None
 try:
     for w, t in reversed(inbound_today(CONFIG['staff']['Liz'])):
-        m = re.search(r'absa\D{0,12}(-?\s?[\d\s,]+(?:\.\d{1,2})?)', t, re.I)
-        if m: absa = (float(re.sub(r'[\s,]', '', m.group(1))), w); break
+        m = re.search(r'absa\D{0,12}(-?\d[\d\s,]*(?:\.\d{1,2})?)', t, re.I)   # a digit is required: the old pattern also matched blanks, so Liz's list of payments ("ABSA BANK On The Run...") hid her balance message
+        if m:
+            try: absa = (float(re.sub(r'[\s,]', '', m.group(1))), w); break
+            except ValueError: continue
 except Exception as e: gaps.append('Liz replies unreadable: ' + str(e)[:50])
 if not absa: gaps.append('ABSA available balance not yet confirmed by Liz today')
 if not inv: problems.append('debtors unreadable')
