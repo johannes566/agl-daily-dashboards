@@ -50,7 +50,10 @@
   "verified_docs": [
     "INV-0504",
     "INV-0505",
-    "INV-0509"
+    "INV-0509",
+    "QU-0173",
+    "QU-0401",
+    "QU-0402"
   ],
   "standalone_dashboard": false,
   "staff": {
@@ -89,5 +92,5 @@
     "Novexa"
   ],
   "fm_schedule": true,
-  "fm_boot_test": "2026-12-02-i"
+  "fm_boot_test": "2026-12-03-a"
 }

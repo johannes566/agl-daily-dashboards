@@ -46,8 +46,8 @@ if MODE == 'release':
     if dr.get('released'):
         print('already released'); sys.exit(0)
     msgs = [(w, t) for w, t in inbound_today(OWNER) if w > dr['built_utc']]
-    verdicts = [re.match(r'\s*(approve|hold)\b', t, re.I) for _, t in msgs]
-    verdicts = [v.group(1).lower() for v in verdicts if v]
+    verdicts = [re.match(r'\s*(approved?|hold)\b', t, re.I) for _, t in msgs]
+    verdicts = [('approve' if v.group(1).lower().startswith('approve') else 'hold') for v in verdicts if v]
     if not verdicts or verdicts[-1] != 'approve':
         tell('NOT SENT to the CEO: no APPROVE from you after the draft (' + ('you replied HOLD' if verdicts else 'no reply') + '). Tell me what to correct in this chat and reply APPROVE when ready.', f'fm-rel-no-{D}')
         sys.exit(1)
@@ -206,14 +206,15 @@ ms = D.replace(day=1).isoformat()
 prows = [r for k, r in plan.items() if ms <= k < D.isoformat()]
 p_in = sum(float(r['receipts']) for r in prows); p_out = sum(float(r['payments']) for r in prows)
 if pr:
-    pa = float(pr['available'])
+    _pv = plan.get((D - dt.timedelta(days=1)).isoformat())
+    pa = float(_pv['available']) if _pv else float(pr['available'])  # Liz's figure is the opening balance: compare with the plan's previous close
     fut = [(k, float(r['available'])) for k, r in sorted(plan.items()) if D.isoformat() <= k <= (D + dt.timedelta(days=30)).isoformat()]
     low = min(fut, key=lambda x: x[1]) if fut else None
     rows = [['Measure (month to yesterday)', 'Plan (V1)', 'Actual (Xero)', 'Variance'],
             ['Receipts', R(p_in), R(pays_in) if pays_in is not None else 'n/a', R(pays_in - p_in) if pays_in is not None else 'n/a'],
             ['Supplier payments recorded', R(p_out), R(pays_out) if pays_out is not None else 'n/a', R(p_out - pays_out) if pays_out is not None else 'n/a']]
     E += [tab(rows, [64, 36, 40, 40])]
-    E += [Spacer(1, 4), tab([['Available cash today', 'Plan', 'Actual (Liz, ABSA)', 'Variance'], [D.isoformat(), R(pa), R(absa[0]) if absa else 'awaiting Liz', R(absa[0] - pa) if absa else 'n/a']], [64, 36, 40, 40])]
+    E += [Spacer(1, 4), tab([['Available cash, opening today', 'Plan', 'Actual (Liz, ABSA)', 'Variance'], [D.isoformat(), R(pa), R(absa[0]) if absa else 'awaiting Liz', R(absa[0] - pa) if absa else 'n/a']], [64, 36, 40, 40])]
     neg = [k for k, r in sorted(plan.items()) if D.isoformat() <= k <= (D + dt.timedelta(days=30)).isoformat() and float(r['closing_balance']) < 0]
     pass
     if pays_in is not None and pays_in < p_in: E += [Paragraph(f'Corrective action: receipts are {R(p_in - pays_in)} behind plan. Section 3 shows who is late; Sales/Liz to confirm payment dates and the plan is re-timed on those dates.', render.small)]
