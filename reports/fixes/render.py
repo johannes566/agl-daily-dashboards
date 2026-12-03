@@ -46,6 +46,7 @@ def strip(txt):
 REPLIES = None      # {'Liz': [(when, text)], ...} or None if WhatsApp could not be read
 REPLY_ERR = ''
 UNREAD = []         # Liz lines that were not recorded as commitments
+PAID = {}           # customers Liz says paid in full: shown until Xero records the payment
 
 
 def reply_box(who, open_n):
@@ -77,7 +78,8 @@ def dm_section(dm, commit, today):
     for o in dm:
         c = commit.get(o['customer'])
         cd = dt.date.fromisoformat(c['date']) if c else None
-        if cd is None: com, act = '<b>NONE. Liz to provide</b>', ('Chase today; ESCALATE' if o['late'] >= 15 else 'Chase today')
+        if o['customer'] in PAID and cd is None: com, act = '<b>Liz: paid in full.</b> Not yet in Xero', 'Verify payment; allocate'
+        elif cd is None: com, act = '<b>NONE. Liz to provide</b>', ('Chase today; ESCALATE' if o['late'] >= 15 else 'Chase today')
         elif cd < today: com, act = f'{cd:%-d %b} <b>(missed)</b>', 'Commitment broken. ESCALATE'
         else: com, act = f'{cd:%-d %b}', 'Hold to commitment'
         tot += o['amount']

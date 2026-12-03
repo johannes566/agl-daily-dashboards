@@ -101,7 +101,7 @@ S.append(card([lab('SALES AND GROSS PROFIT'),Spacer(1,2),t]));S.append(Spacer(1,
 def big(l,v,sub=''):
     return [lab(l),P(v,14,True,INK,0,'Courier-Bold')]+([P(sub,7.3,False,MUT)] if sub else [])
 lt=Table([[ [lab('Sales'),P(R(today),13,True,INK,0,'Courier-Bold')],[lab('Cost of sale'),P(R(todayc),13,True,INK,0,'Courier-Bold')],[lab('GP Rand'),P(R(today-todayc),13,True,INK,0,'Courier-Bold')],[lab('GP margin'),P(('%.1f%%'%((today-todayc)/today*100)) if today else '-',13,True,INK,0,'Courier-Bold')]]],colWidths=[45*mm]*4)
-S.append(card([lab('SALES LOADED TODAY ('+str(TODAY.day)+' '+MS.upper()+')'),Spacer(1,2),lt,Spacer(1,0)]));S.append(Spacer(1,3*mm))
+S.append(card([lab('SALES LOADED TODAY ('+str(TODAY.day)+' '+MS.upper()+')'),Spacer(1,2),lt,Spacer(1,1),P('Quotes counted ('+str(len(D.QT_NUMS))+', ex VAT): '+(', '.join(D.QT_NUMS) if D.QT_NUMS else 'none'),7,False,MUT)]));S.append(Spacer(1,3*mm))
 gap=max(0,tgt-bsk)
 nd=Table([[ [lab('Sales to be won per trading day'),P(R(dv(gap,rem)),15,True,INK,0,'Courier-Bold')],[lab('Shortfall to the R{:,.0f} target'.format(tgt)+''),P(R(gap),15,True,RED if gap else INK,0,'Courier-Bold')],[lab('Trading days left'),P(str(rem),15,True,INK,0,'Courier-Bold')] ]],colWidths=[70*mm,70*mm,38*mm])
 S.append(card([lab('SALES NEEDED UNTIL MONTH END'),Spacer(1,2),nd]));S.append(Spacer(1,3*mm))
@@ -131,4 +131,4 @@ _j.dump({'date':TODAY.isoformat(),'basket':round(bsk,2),'gp':round(bsk-_cost,2),
  'priced_share_general':round(ri[2]/ri[0]*100,1) if ri[0] else 0,'priced_share_general_quote':round(rq[2]/rq[0]*100,1) if rq[0] else 0,
  'priced_share_hamper':round(hi[2]/hi[0]*100,1) if hi[0] else 0,'priced_share_hamper_quote':round(hq[2]/hq[0]*100,1) if hq[0] else 0,
  'fixed_spent':round(FXS,2),'fixed_budget':round(FXB,2),'target':tgt,'gap':round(max(0,tgt-bsk),2),'trading_days_left':rem,
- 'invoice_total':round(inv_g+inv_h,2),'quote_total':round(q_g+q_h,2),'detail':{'invoices':len(D.INV),'invoice_numbers':[n for n,_,_ in D.INV][-12:],'quotes':len(D.QS),'quote_numbers_totals':[(q['quoteNumber'],q['date'],round(sum(float(l.get('lineAmount') or 0) for l in q['lineItems']),2)) for q in D.QS],'matched':[m[:2] for m in D.MATCHED],'bank_rows':len(D.rows)},'issues':D.ISSUES,'notes':D.NOTES,'pdf':OUT},open(os.path.join(OUTDIR,'bcs_summary.json'),'w'),indent=1)
+ 'invoice_total':round(inv_g+inv_h,2),'loaded_today':round(today,2),'loaded_quotes':D.QT_NUMS,'quote_total':round(q_g+q_h,2),'detail':{'invoices':len(D.INV),'invoice_numbers':[n for n,_,_ in D.INV][-12:],'quotes':len(D.QS),'quote_numbers_totals':[(q['quoteNumber'],q['date'],round(sum(float(l.get('lineAmount') or 0) for l in q['lineItems']),2)) for q in D.QS],'matched':[m[:2] for m in D.MATCHED],'bank_rows':len(D.rows)},'issues':D.ISSUES,'notes':D.NOTES,'pdf':OUT},open(os.path.join(OUTDIR,'bcs_summary.json'),'w'),indent=1)

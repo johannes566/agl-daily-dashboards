@@ -19,10 +19,12 @@ NAME = 'BCS Daily FM Report'
 R = lambda v: ('-' if v < 0 else '') + 'R{:,.0f}'.format(abs(v))
 DRAFT = os.path.join(STATE, f'fm_draft_{D.isoformat()}.json')
 mm = 2.8346456693
+BUILD = (os.environ.get('RAILWAY_GIT_COMMIT_SHA') or 'unknown')[:7]
+BUILT_AT = dt.datetime.now().strftime('%H:%M')
 
 
 def tell(msg, key):
-    msg = msg + ' [build ' + os.environ.get('RAILWAY_GIT_COMMIT_SHA', 'local')[:7] + ']'
+    msg = msg + ' [build ' + BUILD + ']'
     code, _ = bird.send_template(OWNER, 'agl_daily_report', {'report_name': NAME, 'report_date': D.strftime('%d %b %Y'), 'headline': msg, 'report_link': 'See your WhatsApp'}, key)
     print('notice to COO HTTP', code)
 
@@ -37,6 +39,11 @@ def inbound_today(number):
         if digits((m.get('from') or {}).get('phone_number')) == digits(number):
             out.append((m.get('created_at', ''), replies._text(m).strip()))
     return sorted(out)
+
+# ---------------- ALERT ----------------
+if MODE == 'alert':
+    if os.path.exists(DRAFT): sys.exit(0)
+    tell('ALERT: it is past 16:30 and today\'s draft FM report has not been produced. It will not reach the CEO unless it is fixed. Tell me in this chat.', f'fm-alert-{D}'); sys.exit(0)
 
 # ---------------- RELEASE ----------------
 if MODE == 'release':
@@ -84,6 +91,21 @@ try:
 except Exception as e:
     traceback.print_exc(); items, dm = [], None; problems.append('section 2/3 Xero read failed: ' + str(e)[:100])
 if errors: gaps.append('Xero could not read: ' + '; '.join(str(e[2])[:50] for e in errors[:3]))
+
+# ---- WhatsApp replies from Liz and Berenice, read now (not the 07:30 copy), and Liz's commitments ----
+REPL = None; COMMIT = {}; UNREAD = []; PAID = {}
+try:
+    REPL = replies.load(bird, CONFIG.get('staff', {}), D)
+    _labels = [o['customer'] for o in (dm or [])]
+    COMMIT, UNREAD = replies.commitments(REPL.get('Liz', []), _labels, D)
+    for _w, _t in REPL.get('Liz', []):
+        PAID.update(replies.freeform(_t, _labels, D)[1])
+    _cp = os.path.join(HERE, '..', 'data', 'commitments.json')
+    if os.path.exists(_cp):
+        for _k, _v in json.load(open(_cp)).items(): COMMIT.setdefault(_k, _v)
+except Exception as e:
+    gaps.append('Liz/Berenice replies unreadable: ' + str(e)[:60]); render.REPLY_ERR = str(e)[:60]
+render.REPLIES = REPL; render.UNREAD = UNREAD; render.PAID = PAID
 
 def pull(path, where):
     try: return xero('bcs', path, where=where)
@@ -268,10 +290,31 @@ if pr:
         od = [o for o in (dm or []) if o['amount'] > 0][:8]
         if od:
             E += [Spacer(1, 3), Paragraph('<b>Customers holding the cash back (overdue by their own terms, largest first).</b> The plan assigned most receipts to no named customer, so these are the customers with money past due, not a line by line plan variance.', render.small),
-                  tab([['Customer', 'Terms', 'Overdue', 'Days late', 'Commitment']] + [[o['customer'], {'COD': 'COD', '30': '30 days stmt', '45': '45 days stmt'}.get(o['terms'], o['terms']), R(o['amount']), str(o['late']), 'none yet'] for o in od], [62, 28, 32, 22, 30])]
+                  tab([['Customer', 'Terms', 'Overdue', 'Days late', 'Commitment']] + [[o['customer'], {'COD': 'COD', '30': '30 days stmt', '45': '45 days stmt'}.get(o['terms'], o['terms']), R(o['amount']), str(o['late']), (COMMIT[o['customer']]['date'] + ' (Liz)') if o['customer'] in COMMIT else ('paid in full (Liz), not in Xero' if o['customer'] in PAID else 'none yet')] for o in od], [62, 28, 32, 22, 30])]
         E += [Paragraph('Corrective action: Sales/Liz to obtain a payment date from each customer above; the plan is re-timed on those dates. Advisory only.', render.small)]
 else:
     E += [Paragraph('No plan row for today in the stored V1 baseline (stored window 30 Nov to 31 Dec).', render.small)]
+E += [PageBreak(), Paragraph('Data check: what this report read from Xero', H2),
+      Paragraph('Printed so the figures can be checked without access to the system. Compare with Xero or with the team\'s own numbers.', render.small), Spacer(1, 3)]
+_gross_cred = sum(x for v in cred_d.values() for x in v if x > 0); _neg_cred = sum(x for v in cred_d.values() for x in v if x < 0)
+_sd = (S or {}).get('detail', {})
+dc = [['Item', 'Value', 'Note'],
+      ['Build', BUILD + ', ' + BUILT_AT, 'the code version that made this report'],
+      ['Sales invoices this month', str(_sd.get('invoices', 'n/a')) + ' invoices, ' + (R((S or {}).get('invoice_total', 0)) if S else 'n/a') + ' ex VAT', 'Xero, authorised and paid'],
+      ['Accepted quotes not yet invoiced', str(_sd.get('quotes', 'n/a')) + ' quotes, ' + (R((S or {}).get('quote_total', 0)) if S else 'n/a') + ' ex VAT', 'Xero, status ACCEPTED'],
+      ['Sales loaded today', (R((S or {}).get('loaded_today', 0)) if S else 'n/a') + ' ex VAT', ', '.join((S or {}).get('loaded_quotes', [])) or 'no quotes'],
+      ['Receipts this month, ABSA cheque account', (R(a_in) if a_in is not None else 'n/a') + f' ({len([x for x in live if x["direction"] == "IN" and d_of(x["date"]) < D])} payments)', 'Xero payments to yesterday'],
+      ['Supplier payments this month, ABSA cheque', R(a_sup) if a_sup is not None else 'n/a', 'Xero payments to yesterday'],
+      ['Debtors (ex Novexa), net of credits', R(deb_tot), f'{len(deb_d)} customers'],
+      ['Creditors shown, net of credits', R(cred_tot), 'on-account list, 0 to 119 days'],
+      ['   of which gross bills', R(_gross_cred), ''],
+      ['   of which credits and negatives netted off', R(_neg_cred), 'a large figure here means a credit sits against the supplier and may be understating what is owed'],
+      ['Liz ABSA available balance', (R(absa[0]) + ' at ' + absa[1][11:16] + ' UTC') if absa else 'not received', 'from her WhatsApp'],
+      ['Replies read', ('Liz ' + str(len(REPL.get('Liz', []))) + ', Berenice ' + str(len(REPL.get('Berenice', [])))) if REPL else 'NOT READ', 'last 14 days'],
+      ['Commitment dates recorded from Liz', str(len(COMMIT)), ', '.join(sorted(COMMIT))[:160] or 'none'],
+      ['Reported paid in full by Liz, not yet in Xero', str(len(PAID)), ', '.join(sorted(PAID))[:160] or 'none'],
+      ['Data gaps', str(len(gaps)), '; '.join(gaps)[:200] or 'none']]
+E += [tab(dc, [58, 56, 68])]
 E += [Spacer(1, 6), Paragraph(render.ADV, render.small)]
 p35 = os.path.join(OUT, f'fm_s3to7_{D}.pdf')
 SimpleDocTemplate(p35, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=12 * mm, bottomMargin=12 * mm).build(E)
@@ -281,8 +324,8 @@ p2 = os.path.join(OUT, f'fm_s2_{D}.pdf')
 try:
     sp = os.path.join(STATE, 'fixes_seen.json'); seen = json.load(open(sp)) if os.path.exists(sp) else {'ids': {}}
     day = {i['id']: max(1, (D - dt.date.fromisoformat(seen.get('ids', {}).get(i['id'], D.isoformat()))).days + 1) for i in items}
-    render.REPLIES = None; render.QUIET = True
-    render.build(p2, ['debt', 'cred', 'bank'], items, errors, day, D, {}, False, dm, {})
+    render.QUIET = True
+    render.build(p2, ['debt', 'cred', 'bank'], items, errors, day, D, {}, False, dm, COMMIT)
 except Exception as e:
     traceback.print_exc(); p2 = None; problems.append('section 2 fixes pages could not be built')
 
@@ -295,7 +338,8 @@ if os.path.exists(logo):
     CE += [Image(logo, width=90 * mm, height=40 * mm, kind='proportional'), Spacer(1, 14 * mm)]
 CE += [Paragraph('Daily Financial Management Report', ParagraphStyle('ct', parent=render.h1, fontSize=26, leading=32)), Spacer(1, 4 * mm),
        Paragraph('Butlers Catering', ParagraphStyle('cs', parent=render.h1, fontSize=18, leading=22, textColor=render.GREY)), Spacer(1, 4 * mm),
-       Paragraph(f'{D:%A %-d %B %Y}', render.base)]
+       Paragraph(f'{D:%A %-d %B %Y}', render.base), Spacer(1, 30 * mm),
+       Paragraph(f'Build {BUILD}, built {BUILT_AT} South Africa time', render.small)]
 SimpleDocTemplate(cover, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm).build(CE)
 
 # ---- merge ----

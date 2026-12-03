@@ -99,7 +99,14 @@ for _q in QS_ALL:
 
 ql_all = qlines(QS)
 _yday = (TODAY - dt.timedelta(days=1)).isoformat()
-QT = [q for q in QS if q['date'] == _yday]
+# Loaded today = every quote dated yesterday in the API (today on screen) that is still ACCEPTED, plus those already turned into an invoice
+# (an invoiced quote leaves the ACCEPTED list, which made the figure fall during the day). Unfiltered by invoice matching: the sale was loaded today.
+QT = [q for q in QS_ALL if q['date'] == _yday]
+try:
+    QT += [q for q in xero(CO, '/Quotes', Status='INVOICED', DateFrom=_yday) if q['status'] == 'INVOICED' and q['date'] == _yday]
+except Exception as _e:
+    ISSUES.append('Invoiced quotes could not be read, so sales loaded today may be understated: ' + str(_e)[:80])
+QT_NUMS = sorted(q['quoteNumber'] for q in QT)
 tl = qlines(QT)
 
 # ---- bank postings (spend) this month ----

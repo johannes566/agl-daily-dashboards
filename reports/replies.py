@@ -49,10 +49,42 @@ def parse_date(txt, today):
         return None
 
 
+STOP = {'also', 'today', 'paid', 'full', 'the', 'and', 'has', 'have', 'was', 'is', 'in'}
+
+
+def _match(name, labels):
+    """One overdue customer label whose words contain every word of the name Liz wrote, else None."""
+    name = re.sub(r'\([^)]*\)', ' ', name.lower())
+    toks = [x for x in re.findall(r"[a-z0-9']+", name) if len(x) >= 3 and x not in STOP]
+    hits = [l for l in labels if toks and all(x in l.lower() for x in toks)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def freeform(text, labels, today):
+    """Liz's free-form messages: '03/12/2026 A, B, C.' (commitment date then names) and 'X paid in full.' -> (commit, paid)"""
+    commit, paid = {}, {}
+    for sent in re.split(r'(?<=[a-zA-Z)])\.\s+|\n+', text):
+        sent = sent.strip().rstrip('.')
+        m = re.match(r'^' + DATE_RX + r'[\s:,\-]+(.+)$', sent)
+        if m and parse_date(m.group(1), today):
+            d = parse_date(m.group(1), today)
+            for nm in re.split(r',|\band\b', m.group(2)):
+                hit = _match(nm, labels)
+                if hit: commit[hit] = {'date': d.isoformat(), 'text': sent, 'when': ''}
+            continue
+        m = re.match(r'^(.*?)\bpaid in full\b', sent, re.I)
+        if m:
+            hit = _match(m.group(1), labels)
+            if hit: paid[hit] = sent
+    return commit, paid
+
+
 def commitments(liz_msgs, labels, today):
     """Latest unambiguous 'Customer: 10 Dec' per overdue customer. -> (commit dict, unread lines)"""
     commit, unread = {}, []
     for when, text in reversed(liz_msgs):          # oldest first, so the newest reply wins
+        _c, _p = freeform(text, labels, today)
+        for k, v in _c.items(): commit[k] = dict(v, when=when)
         for line in re.split(r'[\n;]+', text):
             line = line.strip()
             if not line: continue

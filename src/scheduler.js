@@ -60,11 +60,18 @@ function startFmSchedule() {
   const mark = (name, date) => { const f = join(STATE_DIR, name); let l = {}; try { if (existsSync(f)) l = JSON.parse(readFileSync(f, 'utf8')); } catch {} if (l.date === date) return false; writeFileSync(f, JSON.stringify({ date })); return true; };
   const c0 = cfg(); const t = sast();
   if (String(c0.fm_boot_test || '').startsWith(t.date) && mark('fm_boot_test.json', String(c0.fm_boot_test))) { console.log('fm: boot test draft to the COO only'); setTimeout(() => runFm('draft'), 25000); }
+  let lastRelease = 0;
+  const released = (date) => { try { return !!JSON.parse(readFileSync(join(STATE_DIR, `fm_draft_${date}.json`), 'utf8')).released; } catch { return false; } };
+  const drafted = (date) => existsSync(join(STATE_DIR, `fm_draft_${date}.json`));
   setInterval(() => {
     const c = cfg(); const n = sast();
     if (!c.fm_schedule || ['Sat', 'Sun'].includes(n.weekday)) return;
-    if (n.minutes >= 16 * 60 + 15 && n.minutes < 16 * 60 + 45 && mark('fm_draft.json', n.date)) { console.log('fm: draft'); runFm('draft'); }
-    if (n.minutes >= 16 * 60 + 45 && n.minutes <= 17 * 60 + 30 && mark('fm_release.json', n.date)) { console.log('fm: release check'); runFm('release'); }
+    // draft: 16:15, and a late catch-up until 17:15 if the service was down at 16:15 (the marker is only set when a run starts)
+    if (n.minutes >= 16 * 60 + 15 && n.minutes < 17 * 60 + 15 && !drafted(n.date) && mark('fm_draft.json', n.date)) { console.log('fm: draft'); runFm('draft'); }
+    // alert to the COO if there is still no draft at 16:30 (once a day)
+    if (n.minutes >= 16 * 60 + 30 && n.minutes < 17 * 60 + 30 && !drafted(n.date) && mark('fm_alert.json', n.date)) { console.log('fm: no draft yet, alerting the COO'); runFm('alert'); }
+    // release: from 16:45 to 17:30, retried every 3 minutes until it is released, so an APPROVE sent at 17:05 is still honoured
+    if (n.minutes >= 16 * 60 + 45 && n.minutes <= 17 * 60 + 30 && !released(n.date) && Date.now() - lastRelease > 180000) { lastRelease = Date.now(); console.log('fm: release check'); runFm('release'); }
   }, 30000);
 }
 
