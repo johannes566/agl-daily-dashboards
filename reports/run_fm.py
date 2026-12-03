@@ -205,7 +205,8 @@ E += [Paragraph('7. Cashflow against plan', H2)]
 pays_in = pays_out = None; live = []
 try:
     ps = xero('bcs', '/Payments', where=f'Date>=DateTime({D.year},{D.month},1)')
-    live = [x for x in ps if x['status'] not in ('DELETED', 'VOIDED')]
+    _codes = set(CONFIG.get('plan_bank_account_codes', ['1224881']))   # the plan is the ABSA cheque account only: card payments reach it through top-ups and the card control debit
+    live = [x for x in ps if x['status'] not in ('DELETED', 'VOIDED') and str((x.get('account') or {}).get('code') or '') in _codes]
     pays_in = sum(x['amount'] for x in live if x['direction'] == 'IN' and d_of(x['date']) < D)
     pays_out = sum(x['amount'] for x in live if x['direction'] != 'IN' and d_of(x['date']) < D)
 except Exception as e: gaps.append('Xero payments unreadable: ' + str(e)[:50])
