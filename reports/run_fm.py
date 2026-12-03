@@ -94,7 +94,10 @@ inv = pull('/Invoices', 'Type=="ACCREC"&&Status=="AUTHORISED"')
 bills = pull('/Invoices', 'Type=="ACCPAY"&&Status=="AUTHORISED"')
 
 # ---- section 3: debtors ----
-BK = ['Not yet due', '1-30', '31-60', '61-90', '91-120', '120+']
+BK = ['Current', '30', '60', '90', '120+']   # statement-month ageing (COO, 3 Dec): Current = this month's invoices, 30 = last month, 60 = two months back and now due on statement terms
+def moff(x):
+    d = d_of(x); return max(0, min(4, (D.year * 12 + D.month) - (d.year * 12 + d.month)))
+deb_d = {}; cred_d = {}
 def bucket(days): return 0 if days <= 0 else 1 if days <= 30 else 2 if days <= 60 else 3 if days <= 90 else 4 if days <= 120 else 5
 deb = {}
 for i in inv or []:
@@ -102,7 +105,8 @@ for i in inv or []:
     raw = (i.get('contact') or {}).get('name') or 'unknown'
     if checks.terms_of(raw) == 'INTERCO': continue
     o = deb.setdefault(checks.group_of(raw), [0.0] * 6)
-    o[bucket((D - checks.due_by_terms(d_of(i['date']), checks.terms_of(raw))).days)] += i['amountDue']   # due by the customer's own terms (COD = invoice date)
+    o[bucket((D - checks.due_by_terms(d_of(i['date']), checks.terms_of(raw))).days)] += i['amountDue']
+    deb_d.setdefault(checks.group_of(raw), [0.0] * 5)[moff(i['date'])] += i['amountDue']   # due by the customer's own terms (COD = invoice date)
 deb_tot = sum(sum(v) for v in deb.values())
 qts = {}
 try:
@@ -126,6 +130,7 @@ for b in bills or []:
     if late > MAXD and not (nm.lower().startswith('makro') and b['amountDue'] < 0): continue   # Makro credits stay in at any age (COO, 2 Dec)
     late = min(late, MAXD)
     o = cred.setdefault(nm, [0.0] * 5); o[bucket(late)] += b['amountDue']
+    cred_d.setdefault(nm, [0.0] * 5)[moff(b['date'])] += b['amountDue']
 # credit notes, overpayments and prepayments (Xero ageing nets them in; the invoice list alone does not)
 def credits(path, extra=''):
     try: return xero('bcs', path, where='Status=="AUTHORISED"' + extra) or []
@@ -139,9 +144,11 @@ for kind, path in (('cn', '/CreditNotes'), ('ovp', '/Overpayments'), ('prp', '/P
         if t.startswith('ACCPAY') or t.startswith('SPEND'):
             if any(k in nm.lower() for k in OK + ['makro']):
                 o = cred.setdefault(nm, [0.0] * 5); o[bucket(min(age, MAXD)) if not nm.lower().startswith('makro') else 4] -= rem
+                cred_d.setdefault(nm, [0.0] * 5)[moff(c.get('DateString') or c.get('Date')) if not nm.lower().startswith('makro') else 4] -= rem
         elif t.startswith('ACCREC') or t.startswith('RECEIVE'):
             if checks.terms_of(nm) != 'INTERCO':
                 o = deb.setdefault(checks.group_of(nm), [0.0] * 6); o[bucket(age)] -= rem
+                deb_d.setdefault(checks.group_of(nm), [0.0] * 5)[moff(c.get('DateString') or c.get('Date'))] -= rem
 cred_tot = sum(sum(v) for v in cred.values())
 deb_tot = sum(sum(v) for v in deb.values())
 
@@ -167,16 +174,16 @@ def tab(rows, widths, hdr=True):
 E = [Paragraph(f'{NAME}, sections 3 to 7', render.h1), Paragraph(f'{D:%A %-d %B %Y}', render.small), Spacer(1, 6)]
 E += [Paragraph('3. Debtors', H2)]
 rows = [['Customer'] + BK + ['Total', 'Accepted quotes (this month)']]
-for k, v in sorted(deb.items(), key=lambda kv: -sum(kv[1])):
+for k, v in sorted(deb_d.items(), key=lambda kv: -sum(kv[1])):
     rows.append([k] + [R(x) if x else '' for x in v] + [R(sum(v)), R(qts.get(k, 0)) if qts.get(k) else ''])
-rows.append(['Total'] + [R(sum(v[i] for v in deb.values())) for i in range(6)] + [R(deb_tot), R(sum(qts.values()))])
-E += [tab(rows, [38, 18, 16, 16, 16, 16, 16, 20, 22])]
+rows.append(['Total'] + [R(sum(v[i] for v in deb_d.values())) for i in range(5)] + [R(deb_tot), R(sum(qts.values()))])
+E += [tab(rows, [44, 20, 20, 20, 20, 20, 22, 24])]
 
 E += [Paragraph('4. Creditors', H2)]
-rows = [['Supplier'] + ['Not yet due', '1-30', '31-60', '61-90', '91-119'] + ['Total']]
-for k, v in sorted(cred.items(), key=lambda kv: -sum(kv[1])):
-    rows.append([k] + [R(x) if x else '' for x in v[:4]] + [R(v[4]) if v[4] else ''] + [R(sum(v))])
-rows.append(['Total'] + [R(sum(v[i] for v in cred.values())) for i in range(5)] + [R(cred_tot)])
+rows = [['Supplier'] + BK + ['Total']]
+for k, v in sorted(cred_d.items(), key=lambda kv: -sum(kv[1])):
+    rows.append([k] + [R(x) if x else '' for x in v] + [R(sum(v))])
+rows.append(['Total'] + [R(sum(v[i] for v in cred_d.values())) for i in range(5)] + [R(cred_tot)])
 E += [tab(rows, [58, 22, 18, 18, 18, 20, 24])]
 E += [Paragraph('5. Actions', H2)]
 act = []
