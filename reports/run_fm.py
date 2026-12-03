@@ -354,5 +354,10 @@ url = bird.public_link(final) or bird.upload_pdf(final)
 tag = 'DRAFT, ' + ('; '.join(warns) + '. ' if warns else '') + ('DATA CHECKS FAILED: ' + '; '.join(problems)[:200] if problems else 'data checks passed') + '. Reply APPROVE or HOLD before 16:45.'
 code, _ = bird.send_template(OWNER, 'agl_report_pdf', {'header_url': url, 'header_filename': f'BCS_Daily_FM_Report_{D}.pdf', 'report_name': NAME + ' DRAFT', 'report_date': D.strftime('%d %b %Y')}, f'fm-draft-{D}-{dt.datetime.now():%H%M%S}')
 print('draft to COO HTTP', code)
+try:   # plain-text copy of what the hosted report read, so it can be checked without any other system
+    _q = (S or {}).get('quote_debug', [])
+    _txt = 'DATA CHECK ' + D.isoformat() + ' | quotes counted as loaded today: ' + (', '.join((S or {}).get('loaded_quotes', [])) or 'none') + ' = R' + format((S or {}).get('loaded_today', 0), ',.2f') + ' ex VAT | accepted quotes last 3 days (number, API date, status, ex VAT): ' + '; '.join(f'{n} {d} {st} {v:,.2f}' for n, d, st, v in _q)
+    bird.send_template(OWNER, 'agl_daily_report', {'report_name': NAME, 'report_date': D.strftime('%d %b %Y'), 'headline': _txt[:900].replace('\n', ' ') + ' [build ' + BUILD + ']', 'report_link': 'Data check'}, f'fm-check-{D}-{dt.datetime.now():%H%M%S}')
+except Exception as e: print('data check message failed', e)
 print('draft status:', tag)
 print('problems:', problems, 'gaps:', gaps)
