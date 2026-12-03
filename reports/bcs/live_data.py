@@ -95,11 +95,11 @@ for _k, _ns in _seen.items():
 for _q in QS_ALL:
     _qt = round(sum(float(l.get('lineAmount') or 0) for l in _q['lineItems']), 2)
     if _q['quoteNumber'] not in _OKD and (_q['date'] < MSTART.isoformat() or _qt > CONFIG.get('large_load', 50000)):
-        ISSUES.append(f"Quote {_q['quoteNumber']} (R{_qt:,.0f}, dated {_q['date']} in the API, one day later on screen) sits at the month boundary or is large. Confirm which month the sale belongs to.")
+        ISSUES.append(f"Quote {_q['quoteNumber']} (R{_qt:,.0f}, dated {_q['date']}) sits at the month boundary or is large. Confirm which month the sale belongs to.")
 
 ql_all = qlines(QS)
-_yday = (TODAY - dt.timedelta(days=1)).isoformat()
-# Loaded today = accepted quotes dated yesterday in the API (today on screen). Same definition as always.
+_yday = TODAY.isoformat()   # name kept: it was yesterday's date until 3 Dec. The data check showed today's quotes carry today's date in the hosted read, so there is no one-day offset.
+# Loaded today = accepted quotes dated today.
 QT = [q for q in QS if q['date'] == _yday]
 QT_NUMS = sorted(q['quoteNumber'] for q in QT)
 _dbg_from = (TODAY - dt.timedelta(days=3)).isoformat()
