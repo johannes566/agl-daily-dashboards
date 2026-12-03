@@ -1,0 +1,102 @@
+date,direction,cat,amount,item
+2026-12-01,OUT,E1,11035.59,Discovery
+2026-12-01,OUT,E1,2316.23,"Disclife (variable, avg)"
+2026-12-01,OUT,F2,2211.91,Bank fees
+2026-12-01,OUT,E1,1705.3,Vers
+2026-12-01,OUT,F2,1510.9,Overdraft interest
+2026-12-01,OUT,E1,1070.21,Disclife
+2026-12-01,OUT,E1,502.61,FHBC
+2026-12-01,OUT,E1,272.79,Ambledown
+2026-12-01,OUT,E1,253.36,Afriforum
+2026-12-01,IN,A1,8096.0,Sharp Move Trading 260 (Pty) Ltd INV-0424
+2026-12-02,IN,B3,8239.48,Expected new invoicing at the management sales forecast
+2026-12-02,OUT,E1,279.09,Media24
+2026-12-02,OUT,T1,166.67,Card top-up
+2026-12-03,IN,A1,504.48,Tiger Consumer Brands LTD- Bellville INV-0433
+2026-12-03,IN,B3,7134.16,Expected new invoicing at the management sales forecast
+2026-12-03,OUT,S1,25141.88,Ladismith inv 7244 and 500007229
+2026-12-03,OUT,E2,17071.06,Other operating
+2026-12-03,OUT,T1,2800.5,Card top-up
+2026-12-04,IN,B3,20824.64,Expected new invoicing at the management sales forecast
+2026-12-04,OUT,P1,5525.38,Weekly wages
+2026-12-04,OUT,P1,1784.14,Casual wages
+2026-12-04,OUT,E2,586.82,Other operating
+2026-12-07,IN,A1,9484.05,SYLKO NSP PTY (LTD) INV-0408
+2026-12-07,IN,A1,6747.17,John Thompson A division of ACTOM (Pty) Ltd INV-0432
+2026-12-07,IN,A1,6132.34,SYLKO NSP PTY (LTD) INV-0409
+2026-12-07,IN,B3,16458.8,Expected new invoicing at the management sales forecast
+2026-12-07,OUT,E1,12650.0,ABSA fleet fuel card
+2026-12-07,OUT,T1,7099.86,Card top-up
+2026-12-07,OUT,E2,6412.19,Other operating
+2026-12-07,OUT,E1,444.62,WFS
+2026-12-08,OUT,E2,18366.1,Other operating
+2026-12-09,IN,A1,19272.19,Exlservice South Africa (Pty) Ltd INV-0436
+2026-12-09,IN,B3,60116.3,Expected new invoicing at the management sales forecast
+2026-12-09,OUT,S2,21462.8,Makro (September statement)
+2026-12-09,OUT,S2,20928.77,Rent Realtors Int (Nov 2026)
+2026-12-09,OUT,S2,10939.74,Caprichem
+2026-12-09,OUT,S2,10204.54,HW Packaging
+2026-12-09,OUT,S2,10036.2,Snowsoft
+2026-12-09,OUT,S2,4807.0,Pedal Trading
+2026-12-09,OUT,S2,1465.2,Sparkle Products
+2026-12-09,OUT,E2,470.93,Other operating
+2026-12-09,OUT,S2,429.64,Zakspeed
+2026-12-09,OUT,T1,33.33,Card top-up
+2026-12-10,IN,B2,120694.17,"Accepted quotes, once invoiced"
+2026-12-10,OUT,S2,61745.02,Purchases from approved credit suppliers incl Makro (Oct 2026)
+2026-12-10,OUT,S2,41202.35,Makro October bills
+2026-12-10,OUT,S2,8750.13,Caprichem
+2026-12-10,OUT,S2,5521.23,Rent Realtors Int (Nov 2026)
+2026-12-10,OUT,E2,1430.76,Other operating
+2026-12-10,OUT,S2,888.84,Aquazania
+2026-12-10,OUT,S2,409.21,Sparkle Products
+2026-12-10,OUT,S2,379.96,Banks Dealers
+2026-12-10,OUT,T1,366.67,Card top-up
+2026-12-11,IN,B2,129784.64,"Accepted quotes, once invoiced"
+2026-12-11,OUT,S2,122085.34,Purchases from approved credit suppliers incl Makro (Oct 2026)
+2026-12-11,OUT,P1,5525.38,Weekly wages
+2026-12-11,OUT,P1,1784.14,Casual wages
+2026-12-11,OUT,E2,389.78,Other operating
+2026-12-14,IN,A1,3748.34,Ingersoll Rand Co. South Africa INV-0435
+2026-12-14,IN,B2,242921.67,"Accepted quotes, once invoiced"
+2026-12-14,OUT,S2,201838.71,Purchases from approved credit suppliers incl Makro (Oct 2026)
+2026-12-14,OUT,S2,26450.0,Rent Realtors Int (Dec 2026)
+2026-12-14,OUT,T1,10673.98,Card top-up
+2026-12-14,OUT,E2,1007.71,Other operating
+2026-12-15,IN,A1,9990.91,Enviroserv Waste Management Ltd INV-0407
+2026-12-15,IN,A1,2759.31,Glass Partners Toughening Cape INV-0394
+2026-12-15,OUT,E2,418.13,Other operating
+2026-12-15,OUT,E1,66.72,Vodacom
+2026-12-17,IN,B2,238978.81,"Accepted quotes, once invoiced"
+2026-12-17,OUT,E2,1900.87,Other operating
+2026-12-18,IN,B2,123088.58,"Accepted quotes, once invoiced"
+2026-12-18,OUT,P1,5525.38,Weekly wages
+2026-12-18,OUT,P1,1784.14,Casual wages
+2026-12-18,OUT,E2,813.9,Other operating
+2026-12-21,IN,A1,19829.91,Mpact Plastics Atlantis INV-0428
+2026-12-21,IN,B2,240950.24,"Accepted quotes, once invoiced"
+2026-12-21,OUT,E2,5127.86,Other operating
+2026-12-21,OUT,T1,1000.0,Card top-up
+2026-12-23,IN,B3,60116.3,Expected new invoicing at the management sales forecast
+2026-12-23,OUT,F1,87650.8,Card control account debit
+2026-12-24,IN,B3,61430.59,Expected new invoicing at the management sales forecast
+2026-12-24,OUT,P1,5525.38,Weekly wages
+2026-12-24,OUT,P1,1784.14,Casual wages
+2026-12-24,OUT,E2,590.86,Other operating
+2026-12-28,IN,A1,5499.69,Glass Partners Processing Cape INV-0426
+2026-12-28,IN,A1,3337.23,Glass Partners Cape EPPING INV-0425
+2026-12-28,IN,B3,186905.23,Expected new invoicing at the management sales forecast
+2026-12-28,OUT,E2,11607.83,Other operating
+2026-12-29,OUT,T1,3033.33,Card top-up
+2026-12-30,IN,B3,60116.3,Expected new invoicing at the management sales forecast
+2026-12-31,IN,A1,4179.1,K-9 Pet Foods Pty Ltd j INV-0416
+2026-12-31,IN,B3,61430.59,Expected new invoicing at the management sales forecast
+2026-12-31,OUT,S2,624174.56,Purchases from approved credit suppliers incl Makro (Nov 2026)
+2026-12-31,OUT,P1,147816.56,Month-end salaries in full
+2026-12-31,OUT,P1,5525.38,Weekly wages
+2026-12-31,OUT,E1,1702.51,Nashua
+2026-12-31,OUT,P1,1427.31,Casual wages
+2026-12-31,OUT,E2,632.15,Other operating
+2026-12-31,OUT,E1,228.24,Securetrac
+2026-12-31,OUT,E1,174.4,Accountabi
+2026-12-31,OUT,E1,150.75,NEASA

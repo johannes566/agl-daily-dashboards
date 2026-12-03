@@ -202,7 +202,7 @@ ratio = (deb_tot / cred_tot) if cred_tot > 0 else None
 E += [tab([['Debtors (ex Novexa)', 'Creditors (approved on-account, 0-119d)', 'Debtors : creditors', 'Net'], [R(deb_tot), R(cred_tot), f'{ratio:.2f}' if ratio else 'n/a', R(deb_tot - cred_tot)]], [45, 60, 40, 37]),
       ]
 E += [Paragraph('7. Cashflow against plan', H2)]
-pays_in = pays_out = None
+pays_in = pays_out = None; live = []
 try:
     ps = xero('bcs', '/Payments', where=f'Date>=DateTime({D.year},{D.month},1)')
     live = [x for x in ps if x['status'] not in ('DELETED', 'VOIDED')]
@@ -210,21 +210,63 @@ try:
     pays_out = sum(x['amount'] for x in live if x['direction'] != 'IN' and d_of(x['date']) < D)
 except Exception as e: gaps.append('Xero payments unreadable: ' + str(e)[:50])
 ms = D.replace(day=1).isoformat()
-prows = [r for k, r in plan.items() if ms <= k < D.isoformat()]
-p_in = sum(float(r['receipts']) for r in prows); p_out = sum(float(r['payments']) for r in prows)
+live = locals().get('live') or []
+try:
+    PL = [r for r in csv.DictReader(open(os.path.join(HERE, '..', 'data', 'plan_v1_lines.csv'))) if ms <= r['date'] < D.isoformat()]
+except Exception as e:
+    PL = []; gaps.append('plan lines unreadable: ' + str(e)[:50])
+def pl(dr, cats=None): return sum(float(r['amount']) for r in PL if r['direction'] == dr and (cats is None or r['cat'] in cats))
+p_in = pl('IN'); p_out = pl('OUT'); p_sup = pl('OUT', ('S1', 'S2'))
+a_in = pays_in; a_sup = pays_out
+def cust_of(x):
+    c = ((x.get('invoice') or {}).get('contact') or {}); return checks.group_of(c.get('name') or c.get('Name') or 'unknown')
+def inv_of(x): return ((x.get('invoice') or {}).get('invoiceNumber') or '')
+rec = [x for x in live if x['direction'] == 'IN' and d_of(x['date']) < D]
+by_c = {}
+for x in rec: by_c[cust_of(x)] = by_c.get(cust_of(x), 0) + x['amount']
+named = [r for r in PL if r['direction'] == 'IN' and r['cat'] == 'A1']
+paid_by_inv = {}
+for x in rec: paid_by_inv[inv_of(x)] = paid_by_inv.get(inv_of(x), 0) + x['amount']
 if pr:
     _pv = plan.get((D - dt.timedelta(days=1)).isoformat())
     pa = float(_pv['available']) if _pv else float(pr['available'])  # Liz's figure is the opening balance: compare with the plan's previous close
-    fut = [(k, float(r['available'])) for k, r in sorted(plan.items()) if D.isoformat() <= k <= (D + dt.timedelta(days=30)).isoformat()]
-    low = min(fut, key=lambda x: x[1]) if fut else None
-    rows = [['Measure (month to yesterday)', 'Plan (V1)', 'Actual (Xero)', 'Variance'],
-            ['Receipts', R(p_in), R(pays_in) if pays_in is not None else 'n/a', R(pays_in - p_in) if pays_in is not None else 'n/a'],
-            ['Supplier payments recorded', R(p_out), R(pays_out) if pays_out is not None else 'n/a', R(p_out - pays_out) if pays_out is not None else 'n/a']]
-    E += [tab(rows, [64, 36, 40, 40])]
-    E += [Spacer(1, 4), tab([['Available cash, opening today', 'Plan', 'Actual (Liz, ABSA)', 'Variance'], [D.isoformat(), R(pa), R(absa[0]) if absa else 'awaiting Liz', R(absa[0] - pa) if absa else 'n/a']], [64, 36, 40, 40])]
-    neg = [k for k, r in sorted(plan.items()) if D.isoformat() <= k <= (D + dt.timedelta(days=30)).isoformat() and float(r['closing_balance']) < 0]
-    pass
-    if pays_in is not None and pays_in < p_in: E += [Paragraph(f'Corrective action: receipts are {R(p_in - pays_in)} behind plan. Section 3 shows who is late; Sales/Liz to confirm payment dates and the plan is re-timed on those dates.', render.small)]
+    n_in = pl('IN', ('A1',)); m_in = pl('IN', ('B1', 'B2', 'B3'))
+    def V(a, p, good_if_high=True):
+        if a is None: return 'n/a'
+        d = a - p
+        return R(d) + (' ahead' if (d >= 0) == good_if_high and d != 0 else ' behind' if d != 0 else '')
+    E += [Paragraph(f'Month to date, {ms} to {(D - dt.timedelta(days=1)).isoformat()} (plan = V1 draft of 6 Nov, not yet approved). Everything below is cumulative, not the day alone.', render.small), Spacer(1, 3)]
+    rows = [['Month to date', 'Expected (plan)', 'Actual (Xero)', 'Ahead / (behind)'],
+            ['Cash in: all receipts', R(p_in), R(a_in) if a_in is not None else 'n/a', V(a_in, p_in)],
+            ['   of which named customer invoices', R(n_in), R(sum(paid_by_inv.get(re.search(r'INV-\d+', r['item']).group(0), 0) for r in named if re.search(r'INV-\d+', r['item']))), ''],
+            ['   of which modelled (overdue spread, quotes, sales forecast)', R(m_in), '', ''],
+            ['Cash out: supplier payments (Xero)', R(p_sup), R(a_sup) if a_sup is not None else 'n/a', (R(abs(a_sup - p_sup)) + (' more paid than plan' if a_sup > p_sup else ' less paid than plan' if a_sup < p_sup else '')) if a_sup is not None else 'n/a'],
+            ['Cash out: payroll, debit orders, card, other (plan)', R(p_out - p_sup), 'bank not yet read', '']]
+    E += [tab(rows, [70, 36, 36, 40])]
+    E += [Spacer(1, 4), tab([['Available cash, opening today', 'Plan', 'Actual (Liz, ABSA)', 'Ahead / (behind) plan'], [D.isoformat(), R(pa), R(absa[0]) if absa else 'awaiting Liz', (R(absa[0] - pa) + (' ahead' if absa[0] >= pa else ' behind')) if absa else 'n/a']], [64, 36, 40, 40])]
+    if absa:
+        gap = absa[0] - pa
+        E += [Paragraph(f'<b>Position: {"AHEAD of" if gap >= 0 else "BEHIND"} the cash plan by {R(abs(gap))}</b> (actual available cash against plan, so it includes every inflow and outflow, measured or not).', render.small)]
+        if a_in is not None and a_sup is not None:
+            expl = (a_in - p_in) - (a_sup - p_sup)
+            E += [Paragraph(f'Of that gap, month-to-date receipts and supplier payments explain {R(expl)}. The remaining {R(gap - expl)} was already there at the start of the month or sits in outflows not yet read from the bank (payroll, debit orders, card). The 30 Nov actual closing balance is needed to split those two.', render.small)]
+    if a_in is not None and a_in < p_in:
+        short = p_in - a_in
+        E += [Spacer(1, 3), Paragraph(f'<b>Why: receipts are {R(short)} short of plan month to date.</b>', render.small)]
+        why = [['Cause', 'Planned', 'Received', 'Short'],]
+        for r in named:
+            m = re.search(r'INV-\d+', r['item']); got = paid_by_inv.get(m.group(0), 0) if m else 0
+            if got < float(r['amount']) - 0.5: why.append([r['item'] + f' (expected {r["date"]})', R(float(r['amount'])), R(got), R(float(r['amount']) - got)])
+        other_got = max(0.0, a_in - sum(paid_by_inv.get(re.search(r'INV-\d+', r['item']).group(0), 0) for r in named if re.search(r'INV-\d+', r['item'])))
+        why.append(['Modelled receipts (overdue spread, accepted quotes, sales forecast): not assigned to customers in the plan', R(m_in), R(other_got), R(max(0.0, m_in - other_got))])
+        E += [tab(why, [90, 30, 30, 30])]
+        top = sorted(by_c.items(), key=lambda kv: -kv[1])[:6]
+        if top: E += [Paragraph('Who did pay this month: ' + '; '.join(f'{k} {R(v)}' for k, v in top) + '.', render.small)]
+        od = [o for o in (dm or []) if o['amount'] > 0][:8]
+        if od:
+            E += [Spacer(1, 3), Paragraph('<b>Customers holding the cash back (overdue by their own terms, largest first).</b> The plan assigned most receipts to no named customer, so these are the customers with money past due, not a line by line plan variance.', render.small),
+                  tab([['Customer', 'Terms', 'Overdue', 'Days late', 'Commitment']] + [[o['customer'], {'COD': 'COD', '30': '30 days stmt', '45': '45 days stmt'}.get(o['terms'], o['terms']), R(o['amount']), str(o['late']), 'none yet'] for o in od], [62, 28, 32, 22, 30])]
+        E += [Paragraph('Corrective action: Sales/Liz to obtain a payment date from each customer above; the plan is re-timed on those dates. Advisory only.', render.small)]
 else:
     E += [Paragraph('No plan row for today in the stored V1 baseline (stored window 30 Nov to 31 Dec).', render.small)]
 E += [Spacer(1, 6), Paragraph(render.ADV, render.small)]
