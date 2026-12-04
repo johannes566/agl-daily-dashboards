@@ -139,13 +139,15 @@ for i in inv or []:
     o[bucket((D - checks.due_by_terms(d_of(i['date']), checks.terms_of(raw))).days)] += i['amountDue']
     deb_d.setdefault(checks.group_of(raw), [0.0] * 5)[moff(i['date'])] += i['amountDue']   # due by the customer's own terms (COD = invoice date)
 deb_tot = sum(sum(v) for v in deb.values())
-qts = {}
+qage = {}   # open accepted quotes, VAT inclusive like the invoices, aged by their own quote date into Current/30/60/90/120+ (COO, 4 Dec)
 try:
-    qf = max((D.replace(day=1) - dt.timedelta(days=1)).isoformat(), CONFIG.get('quote_floor', {}).get(D.strftime('%Y-%m'), '0'))
-    for q in xero('bcs', '/Quotes', Status='ACCEPTED', DateFrom=qf):
-        if q['status'] == 'ACCEPTED' and q['date'] >= qf:
-            n = checks.group_of((q.get('contact') or {}).get('name'))
-            qts[n] = qts.get(n, 0) + sum(float(l.get('lineAmount') or 0) for l in q['lineItems'])
+    for q in xero('bcs', '/Quotes', Status='ACCEPTED'):
+        if q['status'] != 'ACCEPTED': continue
+        raw = (q.get('contact') or {}).get('name') or 'unknown'
+        if checks.terms_of(raw) == 'INTERCO': continue
+        amt = q.get('totalIncludingTax')
+        amt = float(amt) if amt is not None else sum(float(l.get('lineAmount') or 0) + float(l.get('taxAmount') or 0) for l in q['lineItems'])
+        qage.setdefault(checks.group_of(raw), [0.0] * 5)[moff(q['date'])] += amt
 except Exception as e: gaps.append('accepted quotes unreadable: ' + str(e)[:60])
 
 # ---- section 4: creditors (on-account list only, 0-119 days overdue, credit card payments excluded) ----
@@ -206,10 +208,11 @@ def tab(rows, widths, hdr=True):
     t.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, 0), render.NAVY), ('LINEBELOW', (0, 0), (-1, -1), .25, colors.HexColor('#cfd6df')), ('VALIGN', (0, 0), (-1, -1), 'TOP')])); return t
 E = [Paragraph(f'{NAME}, sections 3 to 7', render.h1), Paragraph(f'{D:%A %-d %B %Y}', render.small), Spacer(1, 6)]
 E += [Paragraph('3. Debtors', H2)]
-rows = [['Customer'] + BK + ['Total', 'Accepted quotes (this month)']]
-for k, v in sorted(deb_d.items(), key=lambda kv: -sum(kv[1])):
-    rows.append([k] + [R(x) if x else '' for x in v] + [R(sum(v)), R(qts.get(k, 0)) if qts.get(k) else ''])
-rows.append(['Total'] + [R(sum(v[i] for v in deb_d.values())) for i in range(5)] + [R(deb_tot), R(sum(qts.values()))])
+rows = [['Customer'] + BK + ['Total', 'of which open accepted quotes']]
+age = {k: [deb_d.get(k, [0.0] * 5)[i] + qage.get(k, [0.0] * 5)[i] for i in range(5)] for k in set(deb_d) | set(qage)}
+for k, v in sorted(age.items(), key=lambda kv: -sum(kv[1])):
+    rows.append([k] + [R(x) if x else '' for x in v] + [R(sum(v)), R(sum(qage[k])) if k in qage and sum(qage[k]) else ''])
+rows.append(['Total'] + [R(sum(v[i] for v in age.values())) for i in range(5)] + [R(sum(sum(v) for v in age.values())), R(sum(sum(v) for v in qage.values()))])
 E += [tab(rows, [44, 20, 20, 20, 20, 20, 22, 24])]
 
 E += [Paragraph('4. Creditors', H2)]
