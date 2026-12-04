@@ -95,5 +95,9 @@
   "fm_boot_test": "2026-12-03-g",
   "plan_bank_account_codes": [
     "1224881"
-  ]
+  ],
+  "fm_rerun": {
+    "date": "2026-12-03",
+    "token": "2026-12-04-a"
+  }
 }

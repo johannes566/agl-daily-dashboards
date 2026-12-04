@@ -4,7 +4,7 @@ Advisory only. Reads Xero and WhatsApp replies; changes nothing."""
 import os, sys, json, re, csv, subprocess, datetime as dt, traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, 'fixes'))
-from common import CONFIG, today, xero
+from common import CONFIG, today, xero, SAST
 import bird, checks, render, replies
 from reportlab.lib.pagesizes import A4
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak
@@ -14,8 +14,13 @@ from pypdf import PdfWriter, PdfReader
 STATE = os.path.join(os.environ.get('TOKEN_DIR', '/tmp/state'), 'state'); os.makedirs(STATE, exist_ok=True)
 OUT = os.path.join(STATE, 'out'); os.makedirs(OUT, exist_ok=True)
 D = today(); MODE = os.environ.get('FM_MODE', 'draft')
+RERUN = os.environ.get('FM_RERUN') == '1'          # a re-issue of an earlier day's report: labelled as such, replies after that day ignored
+KX = '-rr' if RERUN else ''
+LATE = D < dt.datetime.now(SAST).date()
+CUT_UTC = (dt.datetime.combine(D, dt.time(22, 0))).strftime('%Y-%m-%dT%H:%M')   # midnight at the end of day D in South Africa
 OWNER = CONFIG['recipients'][0]; HELD = CONFIG.get('held_recipients', [])
 NAME = 'BCS Daily FM Report'
+NAME_MSG = NAME + (' RE-ISSUE' if os.environ.get('FM_RERUN') == '1' else '')
 R = lambda v: ('-' if v < 0 else '') + 'R{:,.0f}'.format(abs(v))
 DRAFT = os.path.join(STATE, f'fm_draft_{D.isoformat()}.json')
 mm = 2.8346456693
@@ -25,17 +30,18 @@ BUILT_AT = dt.datetime.now().strftime('%H:%M')
 
 def tell(msg, key):
     msg = msg + ' [build ' + BUILD + ']'
-    code, _ = bird.send_template(OWNER, 'agl_daily_report', {'report_name': NAME, 'report_date': D.strftime('%d %b %Y'), 'headline': msg, 'report_link': 'See your WhatsApp'}, key)
+    code, _ = bird.send_template(OWNER, 'agl_daily_report', {'report_name': NAME_MSG, 'report_date': D.strftime('%d %b %Y'), 'headline': msg, 'report_link': 'See your WhatsApp'}, key)
     print('notice to COO HTTP', code)
 
 
 def digits(n): return re.sub(r'\D', '', n or '')[-9:]
 
 
-def inbound_today(number):
+def inbound_today(number, cut=False):
     since = f'{D.isoformat()}T00:00:00+02:00'
     out = []
     for m in bird.inbound(since):
+        if cut and LATE and (m.get('created_at', '')[:16] > CUT_UTC): continue   # only for Liz's balance: the COO's APPROVE must still be read after the cut-off
         if digits((m.get('from') or {}).get('phone_number')) == digits(number):
             out.append((m.get('created_at', ''), replies._text(m).strip()))
     return sorted(out)
@@ -43,31 +49,33 @@ def inbound_today(number):
 # ---------------- ALERT ----------------
 if MODE == 'alert':
     if os.path.exists(DRAFT): sys.exit(0)
-    tell('ALERT: it is past 16:30 and today\'s draft FM report has not been produced. It will not reach the CEO unless it is fixed. Tell me in this chat.', f'fm-alert-{D}'); sys.exit(0)
+    tell('ALERT: it is past 16:30 and today\'s draft FM report has not been produced. It will not reach the CEO unless it is fixed. Tell me in this chat.', f'fm-alert-{D}{KX}'); sys.exit(0)
 
 # ---------------- RELEASE ----------------
 if MODE == 'release':
     if not os.path.exists(DRAFT):
-        tell('NOT SENT to the CEO: no draft report exists for today.', f'fm-rel-nodraft-{D}'); sys.exit(1)
+        tell('NOT SENT to the CEO: no draft report exists for today.', f'fm-rel-nodraft-{D}{KX}'); sys.exit(1)
     dr = json.load(open(DRAFT))
     if dr.get('released'):
         print('already released'); sys.exit(0)
+    if RERUN and dr['built_utc'][:10] != dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%d'):
+        print('re-issue draft not built yet today, nothing to release'); sys.exit(0)
     msgs = [(w, t) for w, t in inbound_today(OWNER) if w > dr['built_utc']]
     verdicts = [re.match(r'\s*(approved?|hold)\b', t, re.I) for _, t in msgs]
     verdicts = [('approve' if v.group(1).lower().startswith('approve') else 'hold') for v in verdicts if v]
     if not verdicts or verdicts[-1] != 'approve':
-        tell('NOT SENT to the CEO: no APPROVE from you after the draft (' + ('you replied HOLD' if verdicts else 'no reply') + '). Tell me what to correct in this chat and reply APPROVE when ready.', f'fm-rel-no-{D}')
+        tell('NOT SENT to the CEO: no APPROVE from you after the draft (' + ('you replied HOLD' if verdicts else 'no reply') + '). Tell me what to correct in this chat and reply APPROVE when ready.', f'fm-rel-no-{D}{KX}')
         sys.exit(1)
     if dr['problems']:
-        tell('NOT SENT to the CEO: the draft still has open data problems: ' + '; '.join(dr['problems'])[:300], f'fm-rel-prob-{D}'); sys.exit(1)
+        tell('NOT SENT to the CEO: the draft still has open data problems: ' + '; '.join(dr['problems'])[:300], f'fm-rel-prob-{D}{KX}'); sys.exit(1)
     url = bird.public_link(dr['pdf']) or bird.upload_pdf(dr['pdf'])
     ok = 0
     for to in HELD:
-        code, _ = bird.send_template(to, 'agl_report_pdf', {'header_url': url, 'header_filename': f'BCS_Daily_FM_Report_{D}.pdf', 'report_name': NAME, 'report_date': D.strftime('%d %b %Y')}, f'fm-rel-{D}-{to}')
+        code, _ = bird.send_template(to, 'agl_report_pdf', {'header_url': url, 'header_filename': f'BCS_Daily_FM_Report_{D}.pdf', 'report_name': NAME_MSG, 'report_date': D.strftime('%d %b %Y')}, f'fm-rel-{D}{KX}-{to}')
         print('released to', to[-4:], 'HTTP', code); ok += code < 300
     if ok:
         dr['released'] = True; json.dump(dr, open(DRAFT, 'w'))
-        tell(f'Released to the CEO at your approval ({ok} recipient).', f'fm-rel-ok-{D}')
+        tell(f'Released to the CEO at your approval ({ok} recipient).', f'fm-rel-ok-{D}{KX}')
     sys.exit(0)
 
 # ---------------- DRAFT ----------------
@@ -96,6 +104,7 @@ if errors: gaps.append('Xero could not read: ' + '; '.join(str(e[2])[:50] for e 
 REPL = None; COMMIT = {}; UNREAD = []; PAID = {}
 try:
     REPL = replies.load(bird, CONFIG.get('staff', {}), D)
+    if LATE: REPL = {k: [(w, t) for w, t in v if w.replace(' ', 'T')[:16] <= CUT_UTC] for k, v in REPL.items()}
     _labels = [o['customer'] for o in (dm or [])]
     COMMIT, UNREAD = replies.commitments(REPL.get('Liz', []), _labels, D)
     for _w, _t in REPL.get('Liz', []):
@@ -179,7 +188,7 @@ plan = {r['date']: r for r in csv.DictReader(open(os.path.join(HERE, '..', 'data
 pr = plan.get(D.isoformat())
 absa = None
 try:
-    for w, t in reversed(inbound_today(CONFIG['staff']['Liz'])):
+    for w, t in reversed(inbound_today(CONFIG['staff']['Liz'], cut=True)):
         m = re.search(r'absa\D{0,12}?(-?\d[\d\s,]*(?:\.\d{1,2})?)', t, re.I)   # a digit is required: the old pattern also matched blanks, so Liz's list of payments ("ABSA BANK On The Run...") hid her balance message
         if m:
             try: absa = (float(re.sub(r'[\s,]', '', m.group(1))), w); break
@@ -340,6 +349,8 @@ CE += [Paragraph('Daily Financial Management Report', ParagraphStyle('ct', paren
        Paragraph('Butlers Catering', ParagraphStyle('cs', parent=render.h1, fontSize=18, leading=22, textColor=render.GREY)), Spacer(1, 4 * mm),
        Paragraph(f'{D:%A %-d %B %Y}', render.base), Spacer(1, 30 * mm),
        Paragraph(f'Build {BUILD}, built {BUILT_AT} South Africa time', render.small)]
+if RERUN:
+    CE += [Spacer(1, 6 * mm), Paragraph(f'<b>RE-ISSUE.</b> This is the report for {D:%A %-d %B %Y}, produced again on {dt.datetime.now(SAST):%A %-d %B %Y} at {BUILT_AT}. Quotes, invoices, receipts, payments and WhatsApp replies are cut off at the end of {D:%-d %B}. Debtor and creditor balances are read from Xero on the day of re-issue, so payments or entries made after {D:%-d %B} can make them differ from what was visible on the day.', render.small)]
 SimpleDocTemplate(cover, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm).build(CE)
 
 # ---- merge ----
@@ -352,12 +363,12 @@ w.write(open(final, 'wb'))
 json.dump({'built_utc': dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S'), 'pdf': final, 'problems': problems, 'gaps': gaps}, open(DRAFT, 'w'))
 url = bird.public_link(final) or bird.upload_pdf(final)
 tag = 'DRAFT, ' + ('; '.join(warns) + '. ' if warns else '') + ('DATA CHECKS FAILED: ' + '; '.join(problems)[:200] if problems else 'data checks passed') + '. Reply APPROVE or HOLD before 16:45.'
-code, _ = bird.send_template(OWNER, 'agl_report_pdf', {'header_url': url, 'header_filename': f'BCS_Daily_FM_Report_{D}.pdf', 'report_name': NAME + ' DRAFT', 'report_date': D.strftime('%d %b %Y')}, f'fm-draft-{D}-{dt.datetime.now():%H%M%S}')
+code, _ = bird.send_template(OWNER, 'agl_report_pdf', {'header_url': url, 'header_filename': f'BCS_Daily_FM_Report_{D}.pdf', 'report_name': NAME_MSG + ' DRAFT', 'report_date': D.strftime('%d %b %Y')}, f'fm-draft-{D}-{dt.datetime.now():%H%M%S}')
 print('draft to COO HTTP', code)
 try:   # plain-text copy of what the hosted report read, so it can be checked without any other system
     _q = (S or {}).get('quote_debug', [])
     _txt = 'DATA CHECK ' + D.isoformat() + ' | quotes counted as loaded today: ' + (', '.join((S or {}).get('loaded_quotes', [])) or 'none') + ' = R' + format((S or {}).get('loaded_today', 0), ',.2f') + ' ex VAT | accepted quotes last 3 days (number, API date, status, ex VAT): ' + '; '.join(f'{n} {d} {st} {v:,.2f}' for n, d, st, v in _q)
-    bird.send_template(OWNER, 'agl_daily_report', {'report_name': NAME, 'report_date': D.strftime('%d %b %Y'), 'headline': _txt[:900].replace('\n', ' ') + ' [build ' + BUILD + ']', 'report_link': 'Data check'}, f'fm-check-{D}-{dt.datetime.now():%H%M%S}')
+    bird.send_template(OWNER, 'agl_daily_report', {'report_name': NAME_MSG, 'report_date': D.strftime('%d %b %Y'), 'headline': _txt[:900].replace('\n', ' ') + ' [build ' + BUILD + ']', 'report_link': 'Data check'}, f'fm-check-{D}-{dt.datetime.now():%H%M%S}')
 except Exception as e: print('data check message failed', e)
 print('draft status:', tag)
 print('problems:', problems, 'gaps:', gaps)

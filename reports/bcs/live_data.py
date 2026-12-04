@@ -19,6 +19,7 @@ from common import trading_calendar as _tc
 _EARLY = _tc(TODAY)[0] < 3   # fewer than 3 trading days finished this month: an empty month is normal, not a fault
 if not _inv:
     (NOTES if _EARLY else ISSUES).append('No sales invoices yet this month.' if _EARLY else 'No sales invoices came back from Xero for this month.')
+_inv = [i for i in _inv if i['date'] <= TODAY.isoformat()]   # no-op on the day; a re-issue ignores later entries
 INV = [(i['invoiceNumber'], i['date'], _lines(i)) for i in sorted(_inv, key=lambda i: (i['date'], i['invoiceNumber']))]
 _META = {i['invoiceNumber']: (i['contact']['contactId'] if i['contact'] else None, (i.get('reference') or '').strip().lower()) for i in _inv}
 il_all = [(('LECTURE' if (l[1].strip().startswith('LPFNQF6') or l[1].strip().startswith('ASSESSMENT:')) else l[0]),) + tuple(l[1:])
@@ -28,7 +29,7 @@ il_all = [(('LECTURE' if (l[1].strip().startswith('LPFNQF6') or l[1].strip().sta
 _qfrom = (MSTART - dt.timedelta(days=1)).isoformat()
 _qf = CONFIG.get('quote_floor',{}).get(MSTART.strftime('%Y-%m'))
 if _qf: _qfrom = max(_qfrom, _qf)
-QS = [q for q in xero(CO, '/Quotes', Status='ACCEPTED', DateFrom=_qfrom) if q['status'] == 'ACCEPTED' and q['date'] >= _qfrom]
+QS = [q for q in xero(CO, '/Quotes', Status='ACCEPTED', DateFrom=_qfrom) if q['status'] == 'ACCEPTED' and _qfrom <= q['date'] <= TODAY.isoformat()]
 
 def qlines(qs):
     return [(l.get('itemCode') or '', l.get('description') or '', float(l.get('quantity') or 0), float(l.get('lineAmount') or 0))
@@ -110,7 +111,7 @@ tl = qlines(QT)
 rows = []
 _bw = f'Type=="SPEND"&&Date>=DateTime({MSTART.year},{MSTART.month},{MSTART.day})'
 for t in xero(CO, '/BankTransactions', where=_bw):
-    if t['status'] in ('DELETED', 'VOIDED'):
+    if t['status'] in ('DELETED', 'VOIDED') or str(t['date'])[:10] > TODAY.isoformat():
         continue
     inc = t.get('lineAmountTypes') == 'Inclusive'
     for l in t['lineItems']:

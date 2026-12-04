@@ -60,6 +60,28 @@ function startFmSchedule() {
   const mark = (name, date) => { const f = join(STATE_DIR, name); let l = {}; try { if (existsSync(f)) l = JSON.parse(readFileSync(f, 'utf8')); } catch {} if (l.date === date) return false; writeFileSync(f, JSON.stringify({ date })); return true; };
   const c0 = cfg(); const t = sast();
   if (String(c0.fm_boot_test || '').startsWith(t.date) && mark('fm_boot_test.json', String(c0.fm_boot_test))) { console.log('fm: boot test draft to the COO only'); setTimeout(() => runFm('draft'), 25000); }
+  // Re-issue of an earlier day's report: config fm_rerun = {"date": "2026-12-03", "token": "2026-12-04-a"}. Draft to the COO only on boot,
+  // then release checks every 3 minutes for 3 hours, honouring the COO's APPROVE sent after that draft. A new token is needed for each re-issue.
+  const rr = c0.fm_rerun;
+  if (rr && rr.date && rr.token && mark('fm_rerun.json', String(rr.token))) {
+    console.log(`fm: re-issue of ${rr.date}, draft to the COO only`);
+    const env = { ...process.env, FM_MODE: 'draft', FM_RERUN: '1', REPORT_DATE: rr.date };
+    setTimeout(() => {
+      const child = spawn('python3', ['reports/run_fm.py'], { env });
+      child.stdout.on('data', (d) => process.stdout.write(`[fm-rerun] ${d}`));
+      child.stderr.on('data', (d) => process.stdout.write(`[fm-rerun!] ${d}`));
+      child.on('close', (c) => console.log(`[fm-rerun] finished with code ${c}`));
+    }, 30000);
+    const until = Date.now() + 3 * 3600 * 1000; let lastRr = 0;
+    setInterval(() => {
+      if (Date.now() > until || Date.now() - lastRr < 180000 || Date.now() < until - 3 * 3600 * 1000 + 120000) return;
+      try { if (JSON.parse(readFileSync(join(STATE_DIR, `fm_draft_${rr.date}.json`), 'utf8')).released) return; } catch { return; }
+      lastRr = Date.now();
+      const child = spawn('python3', ['reports/run_fm.py'], { env: { ...process.env, FM_MODE: 'release', FM_RERUN: '1', REPORT_DATE: rr.date } });
+      child.stdout.on('data', (d) => process.stdout.write(`[fm-rerun-rel] ${d}`));
+      child.stderr.on('data', (d) => process.stdout.write(`[fm-rerun-rel!] ${d}`));
+    }, 30000);
+  }
   let lastRelease = 0;
   const released = (date) => { try { return !!JSON.parse(readFileSync(join(STATE_DIR, `fm_draft_${date}.json`), 'utf8')).released; } catch { return false; } };
   const drafted = (date) => existsSync(join(STATE_DIR, `fm_draft_${date}.json`));
