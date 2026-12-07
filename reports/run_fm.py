@@ -130,11 +130,12 @@ def moff(x):
     d = d_of(x); return max(0, min(4, (D.year * 12 + D.month) - (d.year * 12 + d.month)))
 deb_d = {}; cred_d = {}
 def bucket(days): return 0 if days <= 0 else 1 if days <= 30 else 2 if days <= 60 else 3 if days <= 90 else 4 if days <= 120 else 5
-deb = {}
+deb = {}; HELD_PAID = {}
 for i in inv or []:
     if (i.get('amountDue') or 0) <= 0: continue
     raw = (i.get('contact') or {}).get('name') or 'unknown'
     if checks.terms_of(raw) == 'INTERCO': continue
+    if checks.paid_hold(raw): HELD_PAID[raw] = HELD_PAID.get(raw, 0.0) + i['amountDue']; continue   # COO: paid, not yet in Xero
     o = deb.setdefault(checks.group_of(raw), [0.0] * 6)
     o[bucket((D - checks.due_by_terms(d_of(i['date']), checks.terms_of(raw))).days)] += i['amountDue']
     deb_d.setdefault(checks.group_of(raw), [0.0] * 5)[moff(i['date'])] += i['amountDue']   # due by the customer's own terms (COD = invoice date)
@@ -355,6 +356,7 @@ dc = [['Item', 'Value', 'Note'],
       ['Commitment dates recorded from Liz', str(len(COMMIT)), ', '.join(sorted(COMMIT))[:160] or 'none'],
       ['Reported paid in full by Liz, not yet in Xero', str(len(PAID)), ', '.join(sorted(PAID))[:160] or 'none'],
       ['Barbara calls read today', (str(len(BARB)) + ' real calls') if BARB is not None else 'NOT READ', 'ElevenLabs, both agents; web tests excluded'],
+      ['Left out: COO says paid, not yet in Xero', R(sum(HELD_PAID.values())), ', '.join(sorted(HELD_PAID)) or 'none'],
       ['Data gaps', str(len(gaps)), '; '.join(gaps)[:200] or 'none']]
 E += [tab(dc, [58, 56, 68])]
 E += [Spacer(1, 6), Paragraph(render.ADV, render.small)]

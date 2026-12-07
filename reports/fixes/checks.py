@@ -156,6 +156,9 @@ D45 = [r'glass partners', r'enviroserv']
 INTERCO = [r'novexa']
 # Invoices ruled NOT yet due by the COO even though their group is COD (7 Dec 2026): Heineken group invoices dated 30 Nov 2026.
 # They stay in the debtors ageing (still owed) but are kept off the overdue list until the COO says otherwise.
+# Customers the COO says have paid, although Xero still shows the invoices open (payment not yet captured): kept out of the overdue list and the ageing (7 Dec 2026).
+PAID_NOT_IN_XERO = [r'usb\s*executive']
+def paid_hold(name): return any(re.search(x, (name or '').lower()) for x in PAID_NOT_IN_XERO)
 NOT_YET_DUE = [('Heineken group (all accounts)', dt.date(2026, 11, 30))]
 
 
@@ -193,7 +196,7 @@ def debtors_mgmt(xero, today, errors):
         raw = (i.get('contact') or {}).get('name') or 'unknown customer'
         who = group_of(raw)
         t = terms_of(raw)
-        if t == 'INTERCO':
+        if t == 'INTERCO' or paid_hold(raw):
             continue
         d = d_of(i['date']); due = due_by_terms(d, t)
         if (who, d) in NOT_YET_DUE:
