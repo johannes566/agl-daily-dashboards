@@ -154,6 +154,9 @@ GROUPS = [(UWC_RX, 'UWC (all accounts)'), (SUN_RX, 'Stellenbosch University (all
 COD = [r'\bcod\b', r'\bapl\b', r'woodbender', r'\bdigi', r'franklin', r"\bcj'?s?\b", r'wheel collision', UWC_RX, SUN_RX, HEI_RX]
 D45 = [r'glass partners', r'enviroserv']
 INTERCO = [r'novexa']
+# Invoices ruled NOT yet due by the COO even though their group is COD (7 Dec 2026): Heineken group invoices dated 30 Nov 2026.
+# They stay in the debtors ageing (still owed) but are kept off the overdue list until the COO says otherwise.
+NOT_YET_DUE = [('Heineken group (all accounts)', dt.date(2026, 11, 30))]
 
 
 def group_of(name):
@@ -193,6 +196,8 @@ def debtors_mgmt(xero, today, errors):
         if t == 'INTERCO':
             continue
         d = d_of(i['date']); due = due_by_terms(d, t)
+        if (who, d) in NOT_YET_DUE:
+            continue
         if today > due:
             o = by.setdefault(who, dict(customer=who, terms=t, amount=0.0, n=0, oldest_due=due, nums=[]))
             o['amount'] += i['amountDue']; o['n'] += 1; o['oldest_due'] = min(o['oldest_due'], due); o['nums'].append(i['invoiceNumber'])
