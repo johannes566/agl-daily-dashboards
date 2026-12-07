@@ -17,6 +17,7 @@ import { seedTokens } from './seed.js';
 import { shapeInvoice, shapeQuote, shapeBankTransaction, shapePayment } from './shape.js';
 import { selfTest } from './selftest.js';
 import { startScheduler, runFixes, run } from './scheduler.js';
+import { handleMcp, mcpSignature } from './mcp-http.js';
 
 const PORT = Number(process.env.PORT || 8080);
 const INTERNAL_KEY = process.env.INTERNAL_KEY || '';
@@ -62,6 +63,12 @@ createServer(async (req, res) => {
       if (!ok || !name.endsWith('.pdf') || !existsSync(path)) return send(res, 404, { error: 'not found' });
       return res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${name}"` }).end(readFileSync(path));
     }
+    if (url.pathname === '/mcp-url') {
+      if (!INTERNAL_KEY || url.searchParams.get('key') !== INTERNAL_KEY) return send(res, 401, { error: 'unauthorised' });
+      const base = (process.env.PUBLIC_BASE_URL || '').trim().replace(/\/$/, '').replace(/^(?!https?:)/, 'https://');
+      return html(res, 200, 'Connector address: ' + (base || 'PUBLIC_BASE_URL is not set') + '/mcp/' + mcpSignature(INTERNAL_KEY));
+    }
+    if (url.pathname.startsWith('/mcp/')) return handleMcp(req, res, url.pathname.split('/')[2], INTERNAL_KEY, config);
     if (url.pathname === '/run/dashboard') {
       if (!INTERNAL_KEY || url.searchParams.get('key') !== INTERNAL_KEY) return send(res, 401, { error: 'unauthorised' });
       const toAll = url.searchParams.get('all') === 'yes';
