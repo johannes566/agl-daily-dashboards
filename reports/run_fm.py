@@ -5,7 +5,7 @@ import os, sys, json, re, csv, subprocess, datetime as dt, traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, 'fixes'))
 from common import CONFIG, today, xero, SAST
-import bird, checks, render, replies
+import bird, checks, render, replies, barbara
 from reportlab.lib.pagesizes import A4
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak
 from reportlab.lib import colors
@@ -200,6 +200,13 @@ if not absa: gaps.append('ABSA available balance not yet confirmed by Liz today'
 if not inv: problems.append('debtors unreadable')
 if not bills: problems.append('creditors unreadable')
 
+# ---- Barbara's calls today (ElevenLabs, read-only) ----
+BARB = None
+try:
+    if not barbara.KEY: raise RuntimeError('ELEVENLABS_API_KEY not set')
+    BARB = barbara.fetch_day(D, include_tests=os.environ.get('BARBARA_INCLUDE_TESTS') == '1')
+except Exception as e: gaps.append('Barbara calls unreadable: ' + str(e)[:60])
+
 # ---- build sections 3 to 7 PDF ----
 from reportlab.lib.styles import ParagraphStyle
 B = render.base; H2 = render.h2; C = render.cell
@@ -214,6 +221,28 @@ for k, v in sorted(age.items(), key=lambda kv: -sum(kv[1])):
     rows.append([k] + [R(x) if x else '' for x in v] + [R(sum(v)), R(sum(qage[k])) if k in qage and sum(qage[k]) else ''])
 rows.append(['Total'] + [R(sum(v[i] for v in age.values())) for i in range(5)] + [R(sum(sum(v) for v in age.values())), R(sum(sum(v) for v in qage.values()))])
 E += [tab(rows, [44, 20, 20, 20, 20, 20, 22, 24])]
+
+
+# ---- Barbara's debtor calls (part of debtors management) ----
+E += [Paragraph('Barbara, debtor calls today', H2)]
+if BARB is None:
+    E += [Paragraph('Barbara call data could not be read today, so this section is not available. See the data check page.', render.small)]
+elif not BARB:
+    E += [Paragraph(f'No real Barbara calls were made on {D:%-d %B}. Web test calls are not counted.', render.small)]
+else:
+    _t = barbara.totals(BARB); _all = sum(v['calls'] for v in _t.values()); _ok = sum(v['confirmed'] for v in _t.values())
+    _ex = sum(v['exceptions'] for v in _t.values()); _nr = sum(v['not_reached'] for v in _t.values()); _es = sum(v['escalated'] for v in _t.values())
+    E += [Paragraph(f'<b>{_all} calls made, {_ok} confirmed, {_ex} exceptions, {_nr} not reached; {_es} escalated to Liz.</b>', B)]
+    E += [tab([['Call type', 'Calls', 'Confirmed', 'Exceptions', 'Not reached', 'Escalated to Liz']] + [[barbara.LABEL[k], str(v['calls']), str(v['confirmed']), str(v['exceptions']), str(v['not_reached']), str(v['escalated'])] for k, v in _t.items() if v['calls']], [40, 22, 26, 26, 28, 40])]
+    _exr = [r for r in BARB if r['class'] != 'confirmed']
+    if _exr:
+        E += [Spacer(1, 3), Paragraph('<b>Exceptions and customers not reached</b>', B),
+              tab([['Time', 'Call', 'Customer', 'Outcome', 'Detail', 'To Liz', 'Email']] + [[r['time'], barbara.LABEL[r['kind']], r['customer'], r['outcome'], (r['issue'] + ((' Date given: ' + r['date']) if r['date'] else '')).strip() or '-', 'yes' if r['escalated'] else 'no', 'not verified'] for r in _exr], [12, 22, 30, 38, 48, 10, 22])]
+    _okr = [r for r in BARB if r['class'] == 'confirmed']
+    if _okr:
+        E += [Spacer(1, 3), Paragraph('<b>Confirmed</b>', B),
+              tab([['Time', 'Call', 'Customer', 'Spoke to', 'Date confirmed', 'Email']] + [[r['time'], barbara.LABEL[r['kind']], r['customer'], r['contact'] or '-', r['date'] or 'no date given', 'not verified'] for r in _okr], [12, 24, 36, 40, 40, 30])]
+    E += [Paragraph('Source: the ElevenLabs call records, read at report time. "To Liz" means the call was handed to Liz du Preez, not that she has acted. "Email: not verified": whether the confirmation email was drafted or sent sits in Liz\'s Outlook, which this report cannot read yet. Advisory only.', render.small)]
 
 E += [Paragraph('4. Creditors', H2)]
 rows = [['Supplier'] + BK + ['Total']]
@@ -325,6 +354,7 @@ dc = [['Item', 'Value', 'Note'],
       ['Replies read', ('Liz ' + str(len(REPL.get('Liz', []))) + ', Berenice ' + str(len(REPL.get('Berenice', [])))) if REPL else 'NOT READ', 'last 14 days'],
       ['Commitment dates recorded from Liz', str(len(COMMIT)), ', '.join(sorted(COMMIT))[:160] or 'none'],
       ['Reported paid in full by Liz, not yet in Xero', str(len(PAID)), ', '.join(sorted(PAID))[:160] or 'none'],
+      ['Barbara calls read today', (str(len(BARB)) + ' real calls') if BARB is not None else 'NOT READ', 'ElevenLabs, both agents; web tests excluded'],
       ['Data gaps', str(len(gaps)), '; '.join(gaps)[:200] or 'none']]
 E += [tab(dc, [58, 56, 68])]
 E += [Spacer(1, 6), Paragraph(render.ADV, render.small)]
