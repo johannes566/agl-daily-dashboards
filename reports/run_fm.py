@@ -154,14 +154,16 @@ except Exception as e: gaps.append('accepted quotes unreadable: ' + str(e)[:60])
 # ---- section 4: creditors (on-account list only, 0-119 days overdue, credit card payments excluded) ----
 OK = [x.lower() for x in CONFIG.get('onaccount_suppliers', [])]
 MAXD = CONFIG.get('creditor_max_days', 119)
-cred = {}; excl_n = 0; excl_v = 0.0
+cred = {}; excl_n = 0; excl_v = 0.0; MAKRO_OUT = [0.0]
 for b in bills or []:
     if (b.get('amountDue') or 0) == 0: continue
     nm = (b.get('contact') or {}).get('name') or 'unknown'
     if not any(k in nm.lower() for k in OK + ['makro']):
         excl_n += 1; excl_v += b['amountDue']; continue
+    if nm.lower().startswith('makro') and b['amountDue'] < 0:   # Makro credits are left out of creditors (COO, 7 Dec; this replaces the 2 Dec ruling that kept them in)
+        MAKRO_OUT[0] += b['amountDue']; continue
     late = (D - d_of(b['dueDate'])).days
-    if late > MAXD and not (nm.lower().startswith('makro') and b['amountDue'] < 0): continue   # Makro credits stay in at any age (COO, 2 Dec)
+    if late > MAXD: continue
     late = min(late, MAXD)
     o = cred.setdefault(nm, [0.0] * 5); o[bucket(late)] += b['amountDue']
     cred_d.setdefault(nm, [0.0] * 5)[moff(b['date'])] += b['amountDue']
@@ -175,6 +177,8 @@ for kind, path in (('cn', '/CreditNotes'), ('ovp', '/Overpayments'), ('prp', '/P
         if rem <= 0: continue
         t = str(c.get('Type', '')); nm = (c.get('Contact') or {}).get('Name') or 'unknown'
         age = (D - d_of(c.get('DateString') or c.get('Date'))).days
+        if (t.startswith('ACCPAY') or t.startswith('SPEND')) and nm.lower().startswith('makro'):
+            MAKRO_OUT[0] -= rem; continue   # Makro credits left out of creditors (COO, 7 Dec)
         if t.startswith('ACCPAY') or t.startswith('SPEND'):
             if any(k in nm.lower() for k in OK + ['makro']):
                 o = cred.setdefault(nm, [0.0] * 5); o[bucket(min(age, MAXD)) if not nm.lower().startswith('makro') else 4] -= rem
@@ -356,6 +360,7 @@ dc = [['Item', 'Value', 'Note'],
       ['Commitment dates recorded from Liz', str(len(COMMIT)), ', '.join(sorted(COMMIT))[:160] or 'none'],
       ['Reported paid in full by Liz, not yet in Xero', str(len(PAID)), ', '.join(sorted(PAID))[:160] or 'none'],
       ['Barbara calls read today', (str(len(BARB)) + ' real calls') if BARB is not None else 'NOT READ', 'ElevenLabs, both agents; web tests excluded'],
+      ['Left out: Makro credits (negative bills, credit notes, overpayments, prepayments)', R(MAKRO_OUT[0]), 'COO ruling 7 Dec; creditors would be lower by this amount if they were netted in'],
       ['Left out: COO says paid, not yet in Xero', R(sum(HELD_PAID.values())), ', '.join(sorted(HELD_PAID)) or 'none'],
       ['Data gaps', str(len(gaps)), '; '.join(gaps)[:200] or 'none']]
 E += [tab(dc, [58, 56, 68])]
