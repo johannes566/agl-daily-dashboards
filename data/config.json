@@ -53,7 +53,7 @@
     "INV-0509",
     "QU-0173",
     "QU-0401",
-    "QU-0402"
+    "QU-0402", "INV-0436"
   ],
   "standalone_dashboard": false,
   "staff": {
@@ -92,7 +92,7 @@
     "Novexa"
   ],
   "fm_schedule": true,
-  "fm_boot_test": "2026-12-09-a",
+  "fm_boot_test": "2026-12-09-b",
   "plan_bank_account_codes": [
     "1224881"
   ],
