@@ -101,7 +101,7 @@ S.append(card([lab('SALES AND GROSS PROFIT'),Spacer(1,2),t]));S.append(Spacer(1,
 def big(l,v,sub=''):
     return [lab(l),P(v,14,True,INK,0,'Courier-Bold')]+([P(sub,7.3,False,MUT)] if sub else [])
 lt=Table([[ [lab('Sales'),P(R(today),13,True,INK,0,'Courier-Bold')],[lab('Cost of sale'),P(R(todayc),13,True,INK,0,'Courier-Bold')],[lab('GP Rand'),P(R(today-todayc),13,True,INK,0,'Courier-Bold')],[lab('GP margin'),P(('%.1f%%'%((today-todayc)/today*100)) if today else '-',13,True,INK,0,'Courier-Bold')]]],colWidths=[45*mm]*4)
-S.append(card([lab('SALES LOADED TODAY ('+str(TODAY.day)+' '+MS.upper()+')'),Spacer(1,2),lt,Spacer(1,1),P('Quotes counted ('+str(len(D.QT_NUMS))+', ex VAT): '+(', '.join(D.QT_NUMS) if D.QT_NUMS else 'none'),7,False,MUT)]));S.append(Spacer(1,3*mm))
+S.append(card([lab('SALES LOADED TODAY ('+str(TODAY.day)+' '+MS.upper()+')'),Spacer(1,2),lt,Spacer(1,1),P('Quotes and invoices counted ('+str(len(D.QT_NUMS))+', ex VAT): '+(', '.join(D.QT_NUMS) if D.QT_NUMS else 'none'),7,False,MUT)]));S.append(Spacer(1,3*mm))
 gap=max(0,tgt-bsk)
 nd=Table([[ [lab('Sales to be won per trading day'),P(R(dv(gap,rem)),15,True,INK,0,'Courier-Bold')],[lab('Shortfall to the R{:,.0f} target'.format(tgt)+''),P(R(gap),15,True,RED if gap else INK,0,'Courier-Bold')],[lab('Trading days left'),P(str(rem),15,True,INK,0,'Courier-Bold')] ]],colWidths=[70*mm,70*mm,38*mm])
 S.append(card([lab('SALES NEEDED UNTIL MONTH END'),Spacer(1,2),nd]));S.append(Spacer(1,3*mm))

@@ -196,7 +196,7 @@ pr = plan.get(D.isoformat())
 absa = None
 try:
     for w, t in reversed(inbound_today(CONFIG['staff']['Liz'], cut=True)):
-        m = re.search(r'absa\D{0,12}?(-?\d[\d\s,]*(?:\.\d{1,2})?)', t, re.I)   # a digit is required: the old pattern also matched blanks, so Liz's list of payments ("ABSA BANK On The Run...") hid her balance message
+        m = re.search(r'absa\s+(?:\w+\s+){0,2}?balance\D{0,8}?(-?\d[\d\s,]*(?:\.\d{1,2})?)', t, re.I) or re.search(r'absa\D{0,12}?(-?\d[\d\s,]*(?:\.\d{1,2})?)', t, re.I)   # a digit is required: the old pattern also matched blanks, so Liz's list of payments ("ABSA BANK On The Run...") hid her balance message
         if m:
             try: absa = (float(re.sub(r'[\s,]', '', m.group(1))), w); break
             except ValueError: continue
@@ -348,7 +348,7 @@ dc = [['Item', 'Value', 'Note'],
       ['Build', BUILD + ', ' + BUILT_AT, 'the code version that made this report'],
       ['Sales invoices this month', str(_sd.get('invoices', 'n/a')) + ' invoices, ' + (R((S or {}).get('invoice_total', 0)) if S else 'n/a') + ' ex VAT', 'Xero, authorised and paid'],
       ['Accepted quotes not yet invoiced', str(_sd.get('quotes', 'n/a')) + ' quotes, ' + (R((S or {}).get('quote_total', 0)) if S else 'n/a') + ' ex VAT', 'Xero, status ACCEPTED'],
-      ['Sales loaded today', (R((S or {}).get('loaded_today', 0)) if S else 'n/a') + ' ex VAT', ', '.join((S or {}).get('loaded_quotes', [])) or 'no quotes'],
+      ['Sales loaded today', (R((S or {}).get('loaded_today', 0)) if S else 'n/a') + ' ex VAT', ', '.join((S or {}).get('loaded_quotes', [])) or 'no quotes or invoices'],
       ['Receipts this month, ABSA cheque account', (R(a_in) if a_in is not None else 'n/a') + f' ({len([x for x in live if x["direction"] == "IN" and d_of(x["date"]) < D])} payments)', 'Xero payments to yesterday'],
       ['Supplier payments this month, ABSA cheque', R(a_sup) if a_sup is not None else 'n/a', 'Xero payments to yesterday'],
       ['Debtors (ex Novexa), net of credits', R(deb_tot), f'{len(deb_d)} customers'],
@@ -407,7 +407,7 @@ code, _ = bird.send_template(OWNER, 'agl_report_pdf', {'header_url': url, 'heade
 print('draft to COO HTTP', code)
 try:   # plain-text copy of what the hosted report read, so it can be checked without any other system
     _q = (S or {}).get('quote_debug', [])
-    _txt = 'DATA CHECK ' + D.isoformat() + ' | quotes counted as loaded today: ' + (', '.join((S or {}).get('loaded_quotes', [])) or 'none') + ' = R' + format((S or {}).get('loaded_today', 0), ',.2f') + ' ex VAT | accepted quotes last 3 days (number, API date, status, ex VAT): ' + '; '.join(f'{n} {d} {st} {v:,.2f}' for n, d, st, v in _q)
+    _txt = 'DATA CHECK ' + D.isoformat() + ' | quotes and invoices counted as loaded today: ' + (', '.join((S or {}).get('loaded_quotes', [])) or 'none') + ' = R' + format((S or {}).get('loaded_today', 0), ',.2f') + ' ex VAT | accepted quotes last 3 days (number, API date, status, ex VAT): ' + '; '.join(f'{n} {d} {st} {v:,.2f}' for n, d, st, v in _q)
     bird.send_template(OWNER, 'agl_daily_report', {'report_name': NAME_MSG, 'report_date': D.strftime('%d %b %Y'), 'headline': _txt[:900].replace('\n', ' ') + ' [build ' + BUILD + ']', 'report_link': 'Data check'}, f'fm-check-{D}-{dt.datetime.now():%H%M%S}')
 except Exception as e: print('data check message failed', e)
 print('draft status:', tag)

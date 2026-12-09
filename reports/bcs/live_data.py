@@ -102,10 +102,11 @@ ql_all = qlines(QS)
 _yday = TODAY.isoformat()   # name kept: it was yesterday's date until 3 Dec. The data check showed today's quotes carry today's date in the hosted read, so there is no one-day offset.
 # Loaded today = accepted quotes dated today.
 QT = [q for q in QS if q['date'] == _yday]
-QT_NUMS = sorted(q['quoteNumber'] for q in QT)
+INV_TODAY = [(n, d_, ls) for n, d_, ls in INV if d_ == _yday]   # invoices dated today count as sales loaded today (quotes that became invoices leave the accepted list, so nothing is counted twice)
+QT_NUMS = sorted([q['quoteNumber'] for q in QT] + [n for n, _, _ in INV_TODAY])
 _dbg_from = (TODAY - dt.timedelta(days=3)).isoformat()
 QDBG = sorted((q['quoteNumber'], q['date'], q['status'], round(sum(float(l.get('lineAmount') or 0) for l in q['lineItems']), 2)) for q in QS_ALL if q['date'] >= _dbg_from)
-tl = qlines(QT)
+tl = qlines(QT) + [l for _, _, ls in INV_TODAY for l in ls]
 
 # ---- bank postings (spend) this month ----
 rows = []

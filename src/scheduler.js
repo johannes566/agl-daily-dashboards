@@ -92,8 +92,8 @@ function startFmSchedule() {
     if (n.minutes >= 16 * 60 + 15 && n.minutes < 17 * 60 + 15 && !drafted(n.date) && mark('fm_draft.json', n.date)) { console.log('fm: draft'); runFm('draft'); }
     // alert to the COO if there is still no draft at 16:30 (once a day)
     if (n.minutes >= 16 * 60 + 30 && n.minutes < 17 * 60 + 30 && !drafted(n.date) && mark('fm_alert.json', n.date)) { console.log('fm: no draft yet, alerting the COO'); runFm('alert'); }
-    // release: from 16:45 to 17:30, retried every 3 minutes until it is released, so an APPROVE sent at 17:05 is still honoured
-    if (n.minutes >= 16 * 60 + 45 && n.minutes <= 17 * 60 + 30 && !released(n.date) && Date.now() - lastRelease > 180000) { lastRelease = Date.now(); console.log('fm: release check'); runFm('release'); }
+    // release: from 16:45 to 20:00, retried every 3 minutes until it is released, so an APPROVE sent any time up to 20:00 is still honoured
+    if (n.minutes >= 16 * 60 + 45 && n.minutes <= 20 * 60 && !released(n.date) && Date.now() - lastRelease > 180000) { lastRelease = Date.now(); console.log('fm: release check'); runFm('release'); }
   }, 30000);
 }
 
