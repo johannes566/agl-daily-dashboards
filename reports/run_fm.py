@@ -93,6 +93,16 @@ else:
     problems.append('section 1 dashboard builder crashed: ' + (p.stderr.strip().splitlines() or ['unknown'])[-1][:120]); print(p.stderr[-1200:])
 
 errors = []
+RECV_NOTES = []; HELD_RECV = {}
+try:   # Liz's morning list of money received that is not yet applied in Xero: those invoices are paid, so they leave the due list and ageing
+    _rin = xero('bcs', '/Invoices', where='Type=="ACCREC"&&Status=="AUTHORISED"')
+    _got = []
+    for _w, _t in inbound_today(CONFIG['staff']['Liz'], cut=True): _got += checks.parse_received(_t)
+    checks.RECV_NUMS, RECV_NOTES = checks.match_received(_rin, _got)
+    for _i in _rin:
+        if _i['invoiceNumber'] in checks.RECV_NUMS: HELD_RECV[(_i.get('contact') or {}).get('name') or '?'] = HELD_RECV.get((_i.get('contact') or {}).get('name') or '?', 0.0) + _i['amountDue']
+    if RECV_NOTES: gaps.append('Liz receipts not matched: ' + '; '.join(RECV_NOTES)[:200])
+except Exception as e: gaps.append('Liz receipts unreadable: ' + str(e)[:60])
 try:
     items, errs, latest = checks.run_checks(xero, D); errors += errs
     dm = checks.debtors_mgmt(xero, D, errors)
@@ -135,6 +145,7 @@ for i in inv or []:
     if (i.get('amountDue') or 0) <= 0: continue
     raw = (i.get('contact') or {}).get('name') or 'unknown'
     if checks.terms_of(raw) == 'INTERCO': continue
+    if i['invoiceNumber'] in checks.RECV_NUMS: continue   # received per Liz, not yet applied in Xero
     if checks.paid_hold(raw): HELD_PAID[raw] = HELD_PAID.get(raw, 0.0) + i['amountDue']; continue   # COO: paid, not yet in Xero
     o = deb.setdefault(checks.group_of(raw), [0.0] * 6)
     o[bucket((D - checks.due_by_terms(d_of(i['date']), checks.terms_of(raw))).days)] += i['amountDue']
@@ -361,6 +372,7 @@ dc = [['Item', 'Value', 'Note'],
       ['Reported paid in full by Liz, not yet in Xero', str(len(PAID)), ', '.join(sorted(PAID))[:160] or 'none'],
       ['Barbara calls read today', (str(len(BARB)) + ' real calls') if BARB is not None else 'NOT READ', 'ElevenLabs, both agents; web tests excluded'],
       ['Left out: Makro credits (negative bills, credit notes, overpayments, prepayments)', R(MAKRO_OUT[0]), 'COO ruling 7 Dec; creditors would be lower by this amount if they were netted in'],
+      ['Left out: money received per Liz, not yet applied in Xero', R(sum(HELD_RECV.values())), ', '.join(f'{k} {R(v)}' for k, v in sorted(HELD_RECV.items()))[:200] or 'none'],
       ['Left out: COO says paid, not yet in Xero', R(sum(HELD_PAID.values())), ', '.join(sorted(HELD_PAID)) or 'none'],
       ['Data gaps', str(len(gaps)), '; '.join(gaps)[:200] or 'none']]
 E += [tab(dc, [58, 56, 68])]

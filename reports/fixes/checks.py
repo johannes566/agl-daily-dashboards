@@ -159,6 +159,39 @@ INTERCO = [r'novexa']
 # Customers the COO says have paid, although Xero still shows the invoices open (payment not yet captured): kept out of the overdue list and the ageing (7 Dec 2026).
 PAID_NOT_IN_XERO = [r'usb\s*executive']
 def paid_hold(name): return any(re.search(x, (name or '').lower()) for x in PAID_NOT_IN_XERO)
+RECV_NUMS = set()   # invoice numbers Liz reported as received today but not yet applied in Xero: left out of the due list and ageing
+
+
+def parse_received(text):
+    """Liz: 'Money Received. EXL R94,043.90; Mpact R19,829.92; Much Asphalt R5030.96 and K-9 Pet Foods R4179.10.' -> [(name, amount)]"""
+    m = re.search(r'received[\s:.\-]*(.*)', text or '', re.I | re.S)
+    if not m: return []
+    seg = re.split(r'nothing was paid|\bpaid\b\s*[:.]', m.group(1), flags=re.I)[0]
+    out = []
+    for x in re.finditer(r'(?:^|[;,\n]|\band\b)\s*([A-Za-z][\w\-\' ]*?)\s*R\s?(\d[\d,]*(?:\.\d{1,2})?)', seg, re.I):
+        out.append((x.group(1).strip(), float(x.group(2).replace(',', ''))))
+    return out
+
+
+def match_received(rows_in, received):
+    """Match each received amount to ONE open invoice of that customer, or to a pair of invoices that add up to it (within 2c). -> (set of invoice numbers, notes)"""
+    import itertools
+    nums, notes = set(), []
+    open_ = [i for i in rows_in if (i.get('amountDue') or 0) > 0 and i.get('invoiceNumber') not in nums]
+    for name, amt in received:
+        key = name.lower()
+        cand = sorted([i for i in open_ if i['invoiceNumber'] not in nums and (key in ((i.get('contact') or {}).get('name') or '').lower())], key=lambda i: (i['date'], i['invoiceNumber']))
+        hit = [i for i in cand if abs(i['amountDue'] - amt) <= 0.02][:1]
+        if not hit:
+            for a, b in itertools.combinations(cand, 2):
+                if abs(a['amountDue'] + b['amountDue'] - amt) <= 0.02: hit = [a, b]; break
+        if hit:
+            nums.update(i['invoiceNumber'] for i in hit)
+        else:
+            notes.append(f'{name} R{amt:,.2f}: no matching open invoice')
+    return nums, notes
+
+
 NOT_YET_DUE = [('Heineken group (all accounts)', dt.date(2026, 11, 30))]
 
 
@@ -196,7 +229,7 @@ def debtors_mgmt(xero, today, errors):
         raw = (i.get('contact') or {}).get('name') or 'unknown customer'
         who = group_of(raw)
         t = terms_of(raw)
-        if t == 'INTERCO' or paid_hold(raw):
+        if t == 'INTERCO' or paid_hold(raw) or i['invoiceNumber'] in RECV_NUMS:
             continue
         d = d_of(i['date']); due = due_by_terms(d, t)
         if (who, d) in NOT_YET_DUE:
