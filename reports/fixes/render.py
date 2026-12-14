@@ -46,7 +46,6 @@ def strip(txt):
 REPLIES = None      # {'Liz': [(when, text)], ...} or None if WhatsApp could not be read
 REPLY_ERR = ''
 UNREAD = []         # Liz lines that were not recorded as commitments
-EXP = None        # cash still expected this month, from checks.debtors_expected
 PAID = {}           # customers Liz says paid in full: shown until Xero records the payment
 
 
@@ -74,44 +73,23 @@ def dm_section(dm, commit, today):
         return S + [Paragraph('<b>NOT CHECKED</b> Sales invoices could not be read from Xero today.', small)]
     if not dm:
         return S + [Paragraph('<b>Nothing is overdue by the customers\' terms.</b>', base)]
-    rows = [['Customer', 'Terms', 'Invoices', 'Overdue (incl VAT)', 'Oldest due', 'Days late', 'Commitment date', 'Action']]
-    tot = 0
+    rows = [['Customer', 'Terms', 'Invoices', 'Overdue (incl VAT)', 'Due next 7 days', 'Oldest due', 'Days late', 'Commitment date', 'Action']]
+    tot = soon = exp = 0
     for o in dm:
         c = commit.get(o['customer'])
         cd = dt.date.fromisoformat(c['date']) if c else None
         if o['customer'] in PAID and cd is None: com, act = '<b>Liz: paid in full.</b> Not yet in Xero', 'Verify payment; allocate'
+        elif cd is None and o['amount'] == 0: com, act = '<b>NONE. Liz to provide</b>', 'Due soon: confirm pay date'
         elif cd is None: com, act = '<b>NONE. Liz to provide</b>', ('Chase today; ESCALATE' if o['late'] >= 15 else 'Chase today')
         elif cd < today: com, act = f'{cd:%-d %b} <b>(missed)</b>', 'Commitment broken. ESCALATE'
         else: com, act = f'{cd:%-d %b}', 'Hold to commitment'
-        tot += o['amount']
-        rows.append([o['customer'], {'COD': 'COD', '30': '30 days stmt', '45': '45 days stmt'}[o['terms']], str(o['n']), 'R{:,.2f}'.format(o['amount']), f"{o['oldest_due']:%-d %b}", str(o['late']), com, act])
-    rows.append(['<b>Total overdue by terms</b>', '', '', '<b>R{:,.2f}</b>'.format(tot), '', '', '', ''])
-    t = Table([[P(c, hdr if i == 0 else cell) for c in r] for i, r in enumerate(rows)], colWidths=[40 * mm, 20 * mm, 14 * mm, 28 * mm, 18 * mm, 14 * mm, 28 * mm, 20 * mm], repeatRows=1)
+        tot += o['amount']; soon += o['soon']; exp += o['exp']
+        rows.append([o['customer'], {'COD': 'COD', '30': '30 days stmt', '45': '45 days stmt'}[o['terms']], str(o['n']), 'R{:,.2f}'.format(o['amount']) if o['amount'] else '-', 'R{:,.2f}'.format(o['soon']) if o['soon'] else '-', f"{o['oldest_due']:%-d %b}", str(o['late']) if o['amount'] else '-', com, act])
+    rows.append(['<b>Total</b>', '', '', '<b>R{:,.2f}</b>'.format(tot), '<b>R{:,.2f}</b>'.format(soon), '', '', '', ''])
+    rows.append(['<b>CASH STILL EXPECTED THIS MONTH</b> (COD invoices of the last two months and this one, plus overdue and due-soon statement customers). A ceiling, not a forecast', '', '', '<b>R{:,.2f}</b>'.format(exp), '', '', '', '', ''])
+    t = Table([[P(c, hdr if i == 0 else cell) for c in r] for i, r in enumerate(rows)], colWidths=[34 * mm, 17 * mm, 15 * mm, 25 * mm, 23 * mm, 16 * mm, 12 * mm, 23 * mm, 17 * mm], repeatRows=1)
     t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LINEBELOW', (0, 0), (-1, -1), 0.25, colors.HexColor('#cfd6df')), ('BACKGROUND', (0, 0), (-1, 0), NAVY), ('LEFTPADDING', (0, 0), (-1, -1), 3), ('RIGHTPADDING', (0, 0), (-1, -1), 3), ('TOPPADDING', (0, 0), (-1, -1), 2.4), ('BOTTOMPADDING', (0, 0), (-1, -1), 2.6)]))
-    return S + [t, Spacer(1, 3), NP('Novexa (intercompany) is not included. Credit notes and part-payments not yet allocated are not netted here.', small)]
-
-
-def exp_section(exp, commit, today):
-    S = [Spacer(1, 8), Paragraph('DEBTORS DUE: CASH STILL EXPECTED THIS MONTH', h2),
-         NP('The most we can collect this month if every invoice below is paid. It is a ceiling, not a forecast. Rand incl VAT, before any early-payment discount. A: COD customers (invoices from the last two months and this month). B: 30 or 45 days statement customers already overdue by their terms. C: statement customers falling due in the next 7 days. Liz: reply with the customer and the date each will pay.', small), Spacer(1, 3)]
-    if exp is None:
-        return S + [Paragraph('<b>NOT CHECKED</b> Sales invoices could not be read from Xero today.', small)]
-    if not exp:
-        return S + [Paragraph('<b>Nothing is expected this month by these rules.</b>', base)]
-    lab = {'A': 'A. COD', 'B': 'B. Overdue', 'C': 'C. Due soon'}
-    rows = [['Group', 'Customer', 'Invoices', 'Amount (incl VAT)', 'Due', 'Commitment date']]
-    tot = {}
-    for o in exp:
-        c = commit.get(o['customer']); cd = dt.date.fromisoformat(c['date']) if c else None
-        com = '<b>NONE. Liz to provide</b>' if cd is None else (f'{cd:%-d %b} <b>(missed)</b>' if cd < today else f'{cd:%-d %b}')
-        tot[o['cat']] = tot.get(o['cat'], 0) + o['amount']
-        rows.append([lab[o['cat']], o['customer'], str(o['n']), 'R{:,.2f}'.format(o['amount']), 'on invoice' if o['cat'] == 'A' else f"{o['due']:%-d %b}", com])
-    for k in sorted(tot):
-        rows.append([f'<b>Total {lab[k]}</b>', '', '', '<b>R{:,.2f}</b>'.format(tot[k]), '', ''])
-    rows.append(['<b>TOTAL STILL EXPECTED THIS MONTH</b>', '', '', '<b>R{:,.2f}</b>'.format(sum(tot.values())), '', ''])
-    t = Table([[P(c, hdr if i == 0 else cell) for c in r] for i, r in enumerate(rows)], colWidths=[26 * mm, 62 * mm, 16 * mm, 32 * mm, 20 * mm, 26 * mm], repeatRows=1)
-    t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LINEBELOW', (0, 0), (-1, -1), 0.25, colors.HexColor('#cfd6df')), ('BACKGROUND', (0, 0), (-1, 0), NAVY), ('LEFTPADDING', (0, 0), (-1, -1), 3), ('RIGHTPADDING', (0, 0), (-1, -1), 3), ('TOPPADDING', (0, 0), (-1, -1), 2.4), ('BOTTOMPADDING', (0, 0), (-1, -1), 2.6)]))
-    return S + [t, Spacer(1, 3), NP('Left out: Novexa (intercompany), customers the COO says have paid, COD balances older than the last two months, credit notes (not netted). The Heineken group takes a 1.7% early-payment discount.', small)]
+    return S + [t, Spacer(1, 3), NP('Novexa (intercompany) and customers the COO says have paid are not included. COD balances older than the last two months stay on the chase list but are not counted as expected this month. Credit notes and part-payments not yet allocated are not netted here. The Heineken group takes a 1.7% early-payment discount.', small)]
 
 
 def page(kind, items, errors, day, today, cleared, test, dm=None, commit=None):
@@ -146,7 +124,6 @@ def page(kind, items, errors, day, today, cleared, test, dm=None, commit=None):
         S += [Spacer(1, 5), Paragraph('<font color="#b3261e"><b>Could not read from Xero today, so these are not confirmed clear:</b></font> ' + '; '.join(f'{c} {l}' for c, l, _ in unchecked) + '.', small)]
     if kind == 'debt':
         S += dm_section(dm, commit or {}, today)
-        S += exp_section(EXP, commit or {}, today)
         S += reply_box('Liz', len(mine))
     if kind == 'bank':
         S += reply_box('Berenice', len([i for i in items if i['page'] in ('cred', 'bank')]))

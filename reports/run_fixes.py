@@ -52,7 +52,6 @@ core_bad = [e for e in errors if e[1] in ('payments', 'bills') ]
 if len(core_bad) >= 4 or (errors and len(errors) >= 8):
     hold('Xero could not be read (' + errors[0][2][:90] + ')')
 dm = guarded(lambda: checks.debtors_mgmt(xero, D, errors))
-render.EXP = checks.debtors_expected(checks.LAST_ROWS, D)
 cp = os.path.join(HERE, '..', 'data', 'commitments.json')
 commit = json.load(open(cp)) if os.path.exists(cp) else {}
 import replies

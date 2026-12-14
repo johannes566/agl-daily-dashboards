@@ -197,7 +197,7 @@ def match_received(rows_in, received):
     return nums, notes
 
 
-NOT_YET_DUE = [('Heineken group (all accounts)', dt.date(2026, 11, 30))]
+NOT_YET_DUE = []   # Heineken group 30 Nov ruling withdrawn by the COO on 14 Dec 2026: they count as due and expected this month
 
 
 def group_of(name):
@@ -222,48 +222,16 @@ def due_by_terms(inv_date, terms):
     return eom + dt.timedelta(days=45 if terms == '45' else 30)
 
 
-LAST_ROWS = None
-
-
-def debtors_expected(rows_in, today, horizon=7):
-    """Cash that can still be expected this month, ruled by the COO on 14 Dec 2026. Gross, incl VAT, a ceiling and not a forecast.
-    A: COD customers, every unpaid invoice dated in the last two calendar months or this one (older COD balances are left out).
-    B: statement customers (30 or 45 days) already overdue by their own terms.
-    C: statement customers falling due in the next `horizon` days, to the end of the month.
-    Left out: intercompany, customers the COO says have paid, invoices Liz reports as received, credit notes (not netted)."""
+def debtors_mgmt(xero, today, errors, horizon=7):
+    """One row per customer with anything overdue by their own terms, or falling due within `horizon` days (to month end).
+    o['exp'] is what counts as cash still expected this month (COO, 14 Dec 2026): COD invoices from the last two months and this one,
+    plus statement customers' overdue and due-soon amounts. Older COD balances stay in the chase list but are not counted."""
+    rows_in = pull(xero, 'bcs', '/Invoices', errors, 'sales invoices', where='Type=="ACCREC"&&Status=="AUTHORISED"')
     if rows_in is None:
         return None
     m0 = (today.replace(day=1) - dt.timedelta(days=1)).replace(day=1)
     m0 = (m0 - dt.timedelta(days=1)).replace(day=1)   # first day of the month two months back
     eom = (today.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)
-    by = {}
-    for i in rows_in:
-        if not i.get('amountDue') or i['amountDue'] <= 0:
-            continue
-        raw = (i.get('contact') or {}).get('name') or 'unknown customer'
-        t = terms_of(raw)
-        if t == 'INTERCO' or paid_hold(raw) or i['invoiceNumber'] in RECV_NUMS:
-            continue
-        d = d_of(i['date']); due = due_by_terms(d, t)
-        if t == 'COD':
-            if d < m0: continue
-            cat = 'A'
-        elif today > due: cat = 'B'
-        elif due <= min(eom, today + dt.timedelta(days=horizon)): cat = 'C'
-        else: continue
-        who = group_of(raw) if t == 'COD' else raw
-        o = by.setdefault((cat, who), dict(cat=cat, customer=who, amount=0.0, n=0, nums=[], due=due))
-        o['amount'] += i['amountDue']; o['n'] += 1; o['nums'].append(i['invoiceNumber']); o['due'] = min(o['due'], due)
-    return sorted(by.values(), key=lambda o: (o['cat'], -o['amount']))
-
-
-def debtors_mgmt(xero, today, errors):
-    """One row per customer with anything overdue by their own terms."""
-    global LAST_ROWS
-    rows_in = pull(xero, 'bcs', '/Invoices', errors, 'sales invoices', where='Type=="ACCREC"&&Status=="AUTHORISED"')
-    if rows_in is None:
-        return None
-    LAST_ROWS = rows_in
     by = {}
     for i in rows_in:
         if not i.get('amountDue') or i['amountDue'] <= 0:
@@ -276,10 +244,16 @@ def debtors_mgmt(xero, today, errors):
         d = d_of(i['date']); due = due_by_terms(d, t)
         if (who, d) in NOT_YET_DUE:
             continue
-        if today > due:
-            o = by.setdefault(who, dict(customer=who, terms=t, amount=0.0, n=0, oldest_due=due, nums=[]))
-            o['amount'] += i['amountDue']; o['n'] += 1; o['oldest_due'] = min(o['oldest_due'], due); o['nums'].append(i['invoiceNumber'])
-    out = sorted(by.values(), key=lambda o: -o['amount'])
+        late = today > due
+        soon = (not late) and due <= min(eom, today + dt.timedelta(days=horizon))
+        if not (late or soon):
+            continue
+        o = by.setdefault(who, dict(customer=who, terms=t, amount=0.0, soon=0.0, exp=0.0, n=0, oldest_due=due, nums=[]))
+        if late: o['amount'] += i['amountDue']
+        else: o['soon'] += i['amountDue']
+        if t != 'COD' or d >= m0: o['exp'] += i['amountDue']
+        o['n'] += 1; o['oldest_due'] = min(o['oldest_due'], due); o['nums'].append(i['invoiceNumber'])
+    out = sorted(by.values(), key=lambda o: -(o['amount'] + o['soon']))
     for o in out:
-        o['late'] = (today - o['oldest_due']).days
+        o['late'] = max((today - o['oldest_due']).days, 0)
     return out
