@@ -86,10 +86,10 @@ def dm_section(dm, commit, today):
         tot += o['amount']; soon += o['soon']; exp += o['exp']
         rows.append([o['customer'], {'COD': 'COD', '30': '30 days stmt', '45': '45 days stmt'}[o['terms']], str(o['n']), 'R{:,.2f}'.format(o['amount']) if o['amount'] else '-', 'R{:,.2f}'.format(o['soon']) if o['soon'] else '-', f"{o['oldest_due']:%-d %b}", str(o['late']) if o['amount'] else '-', com, act])
     rows.append(['<b>Total</b>', '', '', '<b>R{:,.2f}</b>'.format(tot), '<b>R{:,.2f}</b>'.format(soon), '', '', '', ''])
-    rows.append(['<b>CASH STILL EXPECTED THIS MONTH</b> (COD invoices of the last two months and this one, plus overdue and due-soon statement customers). A ceiling, not a forecast', '', '', '<b>R{:,.2f}</b>'.format(exp), '', '', '', '', ''])
+    rows.append(['<b>Cash still expected this month</b>', '', '', '<b>R{:,.2f}</b>'.format(exp), '', '', '', '', ''])
     t = Table([[P(c, hdr if i == 0 else cell) for c in r] for i, r in enumerate(rows)], colWidths=[34 * mm, 17 * mm, 15 * mm, 25 * mm, 23 * mm, 16 * mm, 12 * mm, 23 * mm, 17 * mm], repeatRows=1)
     t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LINEBELOW', (0, 0), (-1, -1), 0.25, colors.HexColor('#cfd6df')), ('BACKGROUND', (0, 0), (-1, 0), NAVY), ('LEFTPADDING', (0, 0), (-1, -1), 3), ('RIGHTPADDING', (0, 0), (-1, -1), 3), ('TOPPADDING', (0, 0), (-1, -1), 2.4), ('BOTTOMPADDING', (0, 0), (-1, -1), 2.6)]))
-    return S + [t, Spacer(1, 3), NP('Novexa (intercompany) and customers the COO says have paid are not included. COD balances older than the last two months (before October in December) are left out. Credit notes and part-payments not yet allocated are not netted here. The Heineken group takes a 1.7% early-payment discount.', small)]
+    return S + [t]
 
 
 def page(kind, items, errors, day, today, cleared, test, dm=None, commit=None):
