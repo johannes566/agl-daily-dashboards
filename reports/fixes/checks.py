@@ -140,6 +140,11 @@ def run_checks(xero, today):
                     do=f'1. Open the {lab}.<br/>2. Allocate it to the {"bill" if sup else "invoice"} it belongs to, from the {"supplier" if sup else "customer"} statement.<br/>3. If it belongs to nothing, tell the CFO.',
                     ev='Statement; source document.', done='Remaining credit shows R0.00.'))
 
+    # ---- items the COO or Director has found and asked to be added (data/config.json, manual_fixes). They stay until removed from the file. ----
+    for m in CONFIG.get('manual_fixes', []):
+        items.append(dict(id='manual|' + m['id'], page=m['page'], co='BCS', group=m.get('group', 'BCS'), amount=m.get('amount', 0),
+            date=dt.date.fromisoformat(m['date']), what=m['what'], do=m['do'], ev=m.get('ev', ''), done=m.get('done', '')))
+
     return items, errors, latest
 
 
