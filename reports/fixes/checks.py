@@ -225,7 +225,7 @@ def due_by_terms(inv_date, terms):
 def debtors_mgmt(xero, today, errors, horizon=7):
     """One row per customer with anything overdue by their own terms, or falling due within `horizon` days (to month end).
     o['exp'] is what counts as cash still expected this month (COO, 14 Dec 2026): COD invoices from the last two months and this one,
-    plus statement customers' overdue and due-soon amounts. Older COD balances stay in the chase list but are not counted."""
+    plus statement customers' overdue and due-soon amounts. COD balances older than that are left out of the list altogether."""
     rows_in = pull(xero, 'bcs', '/Invoices', errors, 'sales invoices', where='Type=="ACCREC"&&Status=="AUTHORISED"')
     if rows_in is None:
         return None
@@ -244,6 +244,8 @@ def debtors_mgmt(xero, today, errors, horizon=7):
         d = d_of(i['date']); due = due_by_terms(d, t)
         if (who, d) in NOT_YET_DUE:
             continue
+        if t == 'COD' and d < m0:
+            continue   # COD balances older than the last two months are left out entirely (COO, 14 Dec 2026)
         late = today > due
         soon = (not late) and due <= min(eom, today + dt.timedelta(days=horizon))
         if not (late or soon):
